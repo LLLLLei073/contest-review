@@ -24,6 +24,7 @@ import {
   type DailyPlan,
 } from './training.js';
 import { chooseWeeklyProblems, weekStart, weeklyGoalSchema } from './weekly.js';
+import { programAssignment } from './program-domain.js';
 import {
   bktCalibrationSchema,
   learningPathSchema,
@@ -272,6 +273,19 @@ export class PlanningService {
   private planNamespace() {
     return `daily:${this.store.active() || '-'}:${this.store.activeAtcoder().toLowerCase() || '-'}`;
   }
+  /** key → 首次 AC 的本地日期（跨平台取最早），长期计划补做判定用。 */
+  private acceptedDays(): Map<string, string> {
+    const map = new Map<string, string>();
+    for (const profile of this.profiles())
+      for (const s of this.store.all<CFSubmission>('submissions', profile)) {
+        if (s.verdict !== 'OK' || s.author.teamId) continue;
+        const day = localDay(new Date(s.creationTimeSeconds * 1000));
+        const key = problemKey(s);
+        const existing = map.get(key);
+        if (existing === undefined || day < existing) map.set(key, day);
+      }
+    return map;
+  }
   readPlan(date: string): DailyPlan | null {
     return (
       (this.store.activeAtcoder()
@@ -308,9 +322,19 @@ export class PlanningService {
     const path = buildLearningPath(knowledgeCards, request.targets, tracing.states);
     const before = this.readPlan(request.date),
       learning = this.learning();
-    const reserved = learning
+    const reservedPairs = learning
       .filter((r) => r.kind === 'transfer' && r.result === 'pending' && r.date === request.date)
-      .map((r) => (r.kind === 'transfer' ? r.targetKey : ''));
+      .map((r) => ({
+        key: r.kind === 'transfer' ? r.targetKey : '',
+        reason: r.kind === 'transfer' ? r.reason : '',
+      }))
+      .filter((r) => r.key);
+    const reserved = reservedPairs.map((r) => r.key);
+    // 长期计划感知：当日 programAssignment 的题是固定行（含补做），进指纹防失效漂移。
+    const program = this.store.activeProgram();
+    const assignment = program
+      ? programAssignment(program, request.date, this.acceptedDays(), reservedPairs)
+      : null;
     const source = {
       scope: this.scope(),
       date: localDay(this.now()),
@@ -322,6 +346,7 @@ export class PlanningService {
       goal,
       plans,
       reserved,
+      program: program ? { id: program.id, assignment } : null,
       preferences: this.options(),
       submissions,
       graph: KNOWLEDGE_GRAPH_VERSION,
@@ -338,6 +363,7 @@ export class PlanningService {
       path,
       before,
       reserved,
+      assignment,
       hash: fingerprint(source),
     };
   }
@@ -346,13 +372,23 @@ export class PlanningService {
     if (Date.parse(date + 'T12:00:00+08:00') - this.now().getTime() > 31 * 86400000)
       throw new Error('请安排未来 31 天以内的计划');
   }
+  /** 周目标允许从本周起设定（与未来计划的「仅未来」约束不同）。 */
+  private validateGoalDate(date: string) {
+    if (Date.parse(date + 'T12:00:00+08:00') - this.now().getTime() > 31 * 86400000)
+      throw new Error('请选择未来 31 天以内的生效周');
+  }
   preview(input: unknown): PlanDecision {
     const request = planRequestSchema.parse(input);
     this.validateFuture(request.date);
     const s = this.snapshot(request),
       warnings: string[] = [];
+    // 长期计划当日固定题（含补做顺延）：预览原样保留，采用时写入保存计划，
+    // 避免「保存的计划 > 长期计划」的合并优先级把 program 题挤成补做。
+    const fixedNew = s.assignment ? s.assignment.keys.filter((k) => !s.reserved.includes(k)) : [];
     if (!s.path.valid) throw new Error('先修图存在错误，请调整目标后重试');
     if (s.cf && !s.goal) warnings.push('目标周尚未选择训练领域，本次仅安排复习；请先设置对应周目标');
+    if (fixedNew.length)
+      warnings.push(`长期计划当日已安排 ${fixedNew.length} 题（含补做顺延），本次预览只补充剩余空间`);
     const submitted = new Set([
       ...this.store.all<CFSubmission>('submissions', s.cf).map(problemKey),
       ...this.store.problems(s.cf).map((p) => p.key),
@@ -380,7 +416,11 @@ export class PlanningService {
         .prerequisites.every((p) => (knowledge.get(p)?.independentProblems ?? 0) >= 3);
     const available = (s.catalog?.problems ?? []).filter(
       (p) =>
-        !submitted.has(p.key) && p.rating !== null && p.rating >= band.minimum && p.rating <= band.maximum,
+        !submitted.has(p.key) &&
+        !fixedNew.includes(p.key) &&
+        p.rating !== null &&
+        p.rating >= band.minimum &&
+        p.rating <= band.maximum,
     );
     const eligible = available.filter(
       (p) => !request.targets.length || knowledgeFor(p.tags).every(readySkill),
@@ -518,15 +558,20 @@ export class PlanningService {
     candidates = candidates.filter((c) => !request.excludeKeys.includes(c.key));
     const result = optimizePlan({ candidates, budget: request.budget });
     const selected = new Set(result.selected.map((c) => c.key));
+    const plannerNew = result.selected.filter((c) => c.lane === 'new');
+    const keptNew = plannerNew.slice(0, Math.max(0, 10 - fixedNew.length));
+    const overflowed = keptNew.length < plannerNew.length;
     const after = dailyPlanSchema.parse({
       ...baseline,
       review: reviewRows.filter((p) => selected.has(p.key)).map((p) => ({ key: p.key, kind: kind(p) })),
-      newKeys: result.selected.filter((c) => c.lane === 'new').map((c) => c.key),
-      newReasons: Object.fromEntries(
-        result.selected.filter((c) => c.lane === 'new').map((c) => [c.key, c.reason]),
-      ),
-      newShortage:
-        result.selected.filter((c) => c.lane === 'new').length < request.newCount
+      newKeys: [...fixedNew, ...keptNew.map((c) => c.key)],
+      newReasons: {
+        ...Object.fromEntries(fixedNew.map((k) => [k, s.assignment?.reasons[k] ?? '长期计划安排'])),
+        ...Object.fromEntries(keptNew.map((c) => [c.key, c.reason])),
+      },
+      newShortage: overflowed
+        ? '长期计划当日已占位，新增题量按剩余空间自动收紧'
+        : plannerNew.length < request.newCount
           ? '按预算、先修与有效候选安排，不以旧题补足数量'
           : null,
     });
@@ -551,6 +596,7 @@ export class PlanningService {
       utilityWeights: UTILITY_WEIGHTS,
       before: s.before,
       after,
+      programKeys: fixedNew,
       path: s.path,
       result,
       warnings,
@@ -635,7 +681,7 @@ export class PlanningService {
         })
         .parse(input);
       this.scope();
-      this.validateFuture(value.date);
+      this.validateGoalDate(value.date);
       const goal = weeklyGoalSchema.parse({
         ...value,
         week: weekStart(new Date(value.date + 'T12:00:00+08:00')),

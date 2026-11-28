@@ -44,10 +44,8 @@ export const navigation = [
 
 export const quickActions = [
   { to: '/battle', label: '开始主题连战', caption: '输入任意主题（如线段树），一题接一题' },
-  { to: '/?view=program', label: '生成长期训练计划', caption: '一次给出未来 7/14 天的渐进式题单' },
-  { to: '/?view=path', label: '学习路径', caption: '从基础到目标，查看先修关系与独立验证' },
+  { to: '/?view=plan', label: '计划工作台', caption: '学习方向、未来计划、长期计划与历史，一站完成' },
   { to: '/problems?due=yes', label: '查看到期复习', caption: '优先处理积压的复习任务' },
-  { to: '/?view=training', label: '调整未来计划', caption: '预览、查看与撤回未来安排' },
   { to: '/contests?view=upsolve', label: '打开赛后补题', caption: '继续完成比赛留下的题目' },
   { to: '/statistics?view=monthly', label: '查看月度报告', caption: '回顾训练变化和证据' },
   { to: '/settings?view=sync', label: '查看同步状态', caption: '检查提交同步与数据健康' },

@@ -9,9 +9,19 @@ import {
   type PlanningState,
   type PlanDecision,
 } from '../../../shared/planning-domain';
+import type { CategoryName } from '../../../shared/training';
+import { categoryNames } from '../../../shared/training';
+import type { WeeklyGoal } from '../../../shared/weekly';
+import type { LearningRecord } from '../../../shared/learning-domain';
+import Markdown from '../Markdown.vue';
 import LearningPath from './LearningPath.vue';
 import PlanPreview from './PlanPreview.vue';
-const props = defineProps<{ mode: 'path' | 'plan' | 'knowledge' }>();
+const props = defineProps<{
+  mode: 'plan' | 'knowledge';
+  /** 复用宿主的学习状态会话：统一历史与 AI 调整共用它，避免重复拉取。 */
+  session?: ReturnType<typeof import('../../learningState').useLearningState>;
+}>();
+const emit = defineEmits<{ goalSaved: []; planApplied: [] }>();
 const state = ref<PlanningState>(),
   decision = ref<PlanDecision>();
 const error = ref(''),
@@ -25,9 +35,16 @@ const date = ref(localDay(new Date(Date.now() + 86400000)));
 const tomorrow = computed(() => localDay(new Date(Date.now() + 86400000)));
 const maxDate = computed(() => localDay(new Date(Date.now() + 30 * 86400000)));
 const configured = computed(() => !!settings.value.activeHandle || !!settings.value.activeAtcoder);
-const goalCategories = computed(() => [
-  ...new Set(knowledgeCards.filter((k) => targets.value.includes(k.id)).map((k) => k.category)),
-]);
+// 周目标：唯一 UI 写入是 /planning/goal；生效周可选本周与未来四周。
+const goalScope = ref(0);
+const goalSelected = ref<CategoryName[]>([]);
+const weeklyGoal = ref<WeeklyGoal | null>(null);
+const goalDate = computed(() => localDay(new Date(Date.now() + goalScope.value * 7 * 86400000)));
+const goalScopeLabel = (n: number) => (n === 0 ? '本周' : n === 1 ? '下周' : `未来第 ${n} 周`);
+function syncGoal(goal: WeeklyGoal | null) {
+  weeklyGoal.value = goal;
+  if (goal && goalScope.value === 0) goalSelected.value = goal.categories as CategoryName[];
+}
 let alive = true,
   serial = 0,
   initialized = false;
@@ -53,73 +70,178 @@ async function load() {
       initialized = true;
     }
     if (decision.value) decision.value = next.decisions.find((d) => d.id === decision.value!.id);
+    const weekly = await api<{ goal: WeeklyGoal | null; assigned: number; completed: number }>(
+      '/training/weekly',
+    );
+    if (!alive || request !== serial || scope !== owner()) return;
+    syncGoal(weekly.goal ?? null);
   } catch (e) {
     if (alive && request === serial) error.value = (e as Error).message;
   } finally {
     if (alive && request === serial) loading.value = false;
   }
 }
-async function run(
-  action: 'preferences' | 'preview' | 'apply' | 'revert' | 'goal',
-  excludeKeys: string[] = [],
-) {
+/** 合并保存：一次点击同时写偏好与生效周的领域（领域仅 CF 账号可用）。 */
+async function saveDirection() {
   if (busy.value) return;
   busy.value = true;
   error.value = '';
   message.value = '';
   const scope = owner();
   try {
-    if (action === 'goal') {
+    const next = planningStateSchema.parse(
+      await api(
+        '/planning/state',
+        { budget: budget.value, targets: targets.value, newCount: newCount.value },
+        'PUT',
+      ),
+    );
+    if (!alive || scope !== owner()) return;
+    state.value = next;
+    decision.value = undefined;
+    let goalNote = '';
+    if (settings.value.activeHandle && goalSelected.value.length) {
       await api('/planning/goal', {
-        date: date.value,
-        mode: goalCategories.value.length === 1 ? 'focus' : 'balanced',
-        categories: goalCategories.value,
+        date: goalDate.value,
+        mode: goalSelected.value.length === 1 ? 'focus' : 'balanced',
+        categories: goalSelected.value,
       });
       if (!alive || scope !== owner()) return;
-      decision.value = undefined;
-      message.value = '已设置计划所在周的训练领域；既有今日题单保持固定';
-      await load();
-    } else if (action === 'preferences') {
-      const next = planningStateSchema.parse(
-        await api(
-          '/planning/state',
-          { budget: budget.value, targets: targets.value, newCount: newCount.value },
-          'PUT',
-        ),
-      );
-      if (alive && scope === owner()) {
-        state.value = next;
-        decision.value = undefined;
-        message.value = '学习方向与时间偏好已保存';
-      }
-    } else {
-      const input =
-        action === 'preview'
-          ? {
-              date: date.value,
-              budget: budget.value,
-              targets: targets.value,
-              newCount: newCount.value,
-              excludeKeys,
-            }
-          : { id: decision.value?.id };
-      const next = planDecisionSchema.parse(await api('/planning/' + action, input));
-      if (!alive || scope !== owner()) return;
-      decision.value = next;
-      message.value =
-        action === 'apply'
-          ? '未来计划已采用'
-          : action === 'revert'
-            ? '已恢复变更前的安排'
-            : '预览已生成，确认后生效';
-      await load();
+      goalNote = `，${goalScopeLabel(goalScope.value)}训练领域已更新`;
     }
+    message.value = '学习方向已保存' + goalNote + '；既有今日题单保持固定';
+    await load();
+    if (goalSelected.value.length && goalScope.value === 0) emit('goalSaved');
   } catch (e) {
     if (alive && scope === owner()) error.value = (e as Error).message;
   } finally {
     if (alive) busy.value = false;
   }
 }
+// —— 预览：规则版为主，AI 调整为可选来源 ——
+const useAi = ref(false);
+const aiBusy = ref(false);
+const autoAdjust = computed(
+  () => props.session?.state.value?.records.some((r) => r.kind === 'preferences' && r.auto) ?? false,
+);
+const aiPreview = ref<Extract<LearningRecord, { kind: 'revision' }>>();
+async function toggleAuto() {
+  if (aiBusy.value) return;
+  aiBusy.value = true;
+  try {
+    await props.session?.run('preferences', { auto: !autoAdjust.value });
+  } finally {
+    aiBusy.value = false;
+  }
+}
+async function previewNow() {
+  if (busy.value || aiBusy.value) return;
+  error.value = '';
+  message.value = '';
+  if (useAi.value) {
+    aiBusy.value = true;
+    try {
+      const result = await props.session?.run('agent', { automatic: false, preview: true });
+      if (result?.kind === 'revision') aiPreview.value = result;
+      else if (result === undefined) error.value = props.session?.error.value || 'AI 调整生成失败';
+    } finally {
+      aiBusy.value = false;
+    }
+  } else {
+    await run('preview');
+  }
+}
+async function applyAi() {
+  if (!aiPreview.value || aiBusy.value) return;
+  aiBusy.value = true;
+  try {
+    const result = await props.session?.run('agent-apply', aiPreview.value);
+    if (result) {
+      aiPreview.value = undefined;
+      message.value = 'AI 调整已采用，次日题单已更新';
+      emit('planApplied');
+      await props.session?.load();
+    }
+  } finally {
+    aiBusy.value = false;
+  }
+}
+async function revertAi(id: string) {
+  if (aiBusy.value) return;
+  aiBusy.value = true;
+  try {
+    await props.session?.run('revert', { id });
+    await props.session?.load();
+  } finally {
+    aiBusy.value = false;
+  }
+}
+async function run(action: 'preview' | 'apply' | 'revert', excludeKeys: string[] = []) {
+  if (busy.value) return;
+  busy.value = true;
+  error.value = '';
+  message.value = '';
+  const scope = owner();
+  try {
+    const input =
+      action === 'preview'
+        ? {
+            date: date.value,
+            budget: budget.value,
+            targets: targets.value,
+            newCount: newCount.value,
+            excludeKeys,
+          }
+        : { id: decision.value?.id };
+    const next = planDecisionSchema.parse(await api('/planning/' + action, input));
+    if (!alive || scope !== owner()) return;
+    decision.value = next;
+    message.value =
+      action === 'apply'
+        ? '未来计划已采用'
+        : action === 'revert'
+          ? '已恢复变更前的安排'
+          : '预览已生成，确认后生效';
+    await load();
+    if (action === 'apply') emit('planApplied');
+  } catch (e) {
+    if (alive && scope === owner()) error.value = (e as Error).message;
+  } finally {
+    if (alive) busy.value = false;
+  }
+}
+/** 统一计划历史：规划决策 + AI 修订（长期计划 cohort 历史在长期计划分节内）。 */
+const timeline = computed(() => {
+  const items: {
+    id: string;
+    at: string;
+    kind: 'plan' | 'ai';
+    label: string;
+    status: string;
+    decision?: PlanDecision;
+    revision?: { id: string; reverted: boolean };
+  }[] = [];
+  for (const d of state.value?.decisions ?? [])
+    items.push({
+      id: d.id,
+      at: d.createdAt,
+      kind: 'plan',
+      label: `${d.request.date} 规划决策`,
+      status: { preview: '待确认', applied: '已采纳', reverted: '已撤回', expired: '已失效' }[d.status],
+      decision: d,
+    });
+  for (const r of props.session?.state.value?.records ?? [])
+    if (r.kind === 'revision')
+      items.push({
+        id: r.id,
+        at: r.createdAt,
+        kind: 'ai',
+        label: `${r.date} AI 次日调整`,
+        status: r.reverted ? '已撤回' : '已应用',
+        revision: { id: r.id, reverted: r.reverted },
+      });
+  return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12);
+});
 onMounted(() => void load());
 watch(dataRevision, () => {
   if (state.value && !busy.value) void load();
@@ -132,6 +254,8 @@ watch(owner, () => {
   budget.value = null;
   targets.value = [];
   newCount.value = 8;
+  weeklyGoal.value = null;
+  aiPreview.value = undefined;
   void load();
 });
 </script>
@@ -150,12 +274,15 @@ watch(owner, () => {
     <template v-if="state">
       <section v-if="mode !== 'knowledge'" class="panel planning-options">
         <span class="eyebrow">LEARN WITH INTENTION</span>
-        <h2>{{ mode === 'path' ? '设定学习方向' : '为下一次训练留出时间' }}</h2>
+        <h2>学习方向</h2>
         <p class="subtle">
-          本地算法结合先修关系和真实训练证据安排任务，无需配置 AI。修改只作用于确认后的未来计划。
+          训练领域决定每日新题的配额方向，预算与新题量控制强度。保存后只作用于未来的安排，当天题单保持稳定。
         </p>
         <div class="planning-fields">
-          <label>计划日期<input v-model="date" type="date" :min="tomorrow" :max="maxDate" /></label
+          <label
+            >生效周<select v-model.number="goalScope">
+              <option v-for="n in [0, 1, 2, 3, 4]" :key="n" :value="n">{{ goalScopeLabel(n) }}</option>
+            </select></label
           ><label
             >每天可用时间<select v-model="budget">
               <option :value="null">按题量安排</option>
@@ -169,47 +296,96 @@ watch(owner, () => {
             </select></label
           >
         </div>
-        <details :open="mode === 'path'">
-          <summary>目标知识点 · 已选 {{ targets.length }} 个</summary>
+        <div v-if="settings.activeHandle" class="knowledge-choices goal-choices">
+          <label v-for="category in categoryNames" :key="category"
+            ><input v-model="goalSelected" type="checkbox" :value="category" />{{ category }}</label
+          >
+        </div>
+        <p v-if="settings.activeHandle" class="small subtle">
+          当前{{ goalScopeLabel(goalScope) }}：{{
+            weeklyGoal && goalScope === 0
+              ? (weeklyGoal.mode === 'focus' ? '专注' : '均衡') + ' · ' + weeklyGoal.categories.join('、')
+              : '未设定'
+          }}。选 1 个领域为专注，2 个以上为均衡。
+        </p>
+        <details class="advanced-targets">
+          <summary>高级：精确到知识点 · 已选 {{ targets.length }} 个</summary>
           <div class="knowledge-choices">
             <label v-for="card in knowledgeCards" :key="card.id"
               ><input v-model="targets" type="checkbox" :value="card.id" />{{ card.title }}</label
             >
           </div>
+          <p class="small subtle">
+            选择知识点后，学习路径与预览会优先安排它们及其解锁前置；只选领域已足够日常使用。
+          </p>
         </details>
         <div class="button-row">
-          <button :disabled="busy" @click="run('preferences')">保存学习方向与时间</button
-          ><button class="primary" :disabled="busy" @click="run('preview')">
-            {{ busy ? '正在处理…' : '预览未来计划' }}
+          <button
+            class="primary"
+            :disabled="busy || (!!settings.activeHandle && !goalSelected.length)"
+            @click="saveDirection"
+          >
+            {{ busy ? '正在保存…' : '保存学习方向' }}
           </button>
         </div>
-        <p v-if="settings.activeHandle && goalCategories.length" class="small subtle">
-          计划周的领域可设为：{{ goalCategories.join('、') }}。跨周安排时，需要为新一周单独选定领域。
+        <p v-if="!settings.activeHandle" class="small subtle">
+          当前仅绑定 AtCoder：领域目标与 CF 新题选题不可用，预算与新题量仍生效。
         </p>
-        <button
-          v-if="settings.activeHandle && goalCategories.length"
-          class="small-button"
-          :disabled="busy"
-          @click="run('goal')"
-        >
-          将所选领域用于计划所在周
-        </button>
       </section>
-      <PlanPreview
-        v-if="decision"
-        :decision="decision"
-        :busy="busy"
-        @apply="run('apply')"
-        @revert="run('revert')"
-        @replace="(key) => run('preview', [...decision!.request.excludeKeys, key])"
-      />
+      <section v-if="mode !== 'knowledge'" class="panel planning-preview">
+        <span class="eyebrow">PLAN AHEAD</span>
+        <h2>预览未来计划</h2>
+        <p class="subtle">
+          按上面的方向生成某一天的完整题单：先修、预算与周目标约束选题，长期计划当日的题会原样保留。确认后才生效。
+        </p>
+        <div class="planning-fields">
+          <label>计划日期<input v-model="date" type="date" :min="tomorrow" :max="maxDate" /></label>
+        </div>
+        <div class="preview-switches">
+          <label class="plan-switch"
+            ><input v-model="useAi" type="checkbox" />让 AI 参与调整这份预览</label
+          >
+          <label class="plan-switch"
+            ><input
+              type="checkbox"
+              :checked="autoAdjust"
+              :disabled="aiBusy"
+              @change="toggleAuto"
+            />自动调整次日计划（应用运行时触发）</label
+          >
+        </div>
+        <div class="button-row">
+          <button class="primary" :disabled="busy || aiBusy" @click="previewNow">
+            {{ busy || aiBusy ? '正在处理…' : useAi ? '生成 AI 调整预览' : '预览未来计划' }}
+          </button>
+        </div>
+        <PlanPreview
+          v-if="decision"
+          :decision="decision"
+          :busy="busy"
+          @apply="run('apply')"
+          @revert="run('revert')"
+          @replace="(key) => run('preview', [...decision!.request.excludeKeys, key])"
+        />
+        <div v-if="aiPreview" class="plan-ai-preview">
+          <h3>{{ aiPreview.date }} · AI 调整预览</h3>
+          <Markdown :text="aiPreview.reason" />
+          <p>调整前：{{ aiPreview.before.newKeys.join('、') || '尚未生成' }}</p>
+          <p>调整后：{{ aiPreview.after.newKeys.join('、') || '（无新题）' }}</p>
+          <p class="small subtle">题单尚未变更。确认时会重新校验账号、预算、学习证据与候选状态。</p>
+          <div class="button-row">
+            <button class="primary" :disabled="aiBusy" @click="applyAi">确认采用此调整</button
+            ><button :disabled="aiBusy" @click="aiPreview = undefined">放弃此预览</button>
+          </div>
+        </div>
+      </section>
       <LearningPath
-        v-if="mode === 'path'"
+        v-if="mode === 'plan'"
         :path="decision?.path ?? state.path"
         :tracing="state.tracing"
         :evidence="state.evidence"
       />
-      <section v-if="mode === 'knowledge' || mode === 'path'" class="panel knowledge-estimates">
+      <section v-if="mode === 'knowledge'" class="panel knowledge-estimates">
         <h2>知识状态与证据</h2>
         <p class="subtle">
           概率是未校准的推荐信号；独立验证来自明确评价和对应 AC。样本不足时不显示能力百分比。
@@ -246,33 +422,12 @@ watch(owner, () => {
           }}
         </p>
       </section>
-      <details v-if="state.decisions.length" class="panel planning-history">
-        <summary>计划历史 · {{ state.decisions.length }} 个版本</summary>
-        <div v-for="item in state.decisions" :key="item.id" class="history-row">
-          <span
-            >{{ item.request.date }} ·
-            {{ { preview: '待确认', applied: '已采纳', reverted: '已撤回', expired: '已失效' }[item.status] }}
-            · {{ item.result.allocatedMinutes }} 分钟</span
-          ><button class="small-button" @click="decision = item">查看版本</button>
-        </div>
-      </details>
-      <details v-if="mode === 'path' && state.paths.length > 1" class="panel planning-history">
-        <summary>查看原路径与目标变化</summary>
-        <p v-for="path in state.paths" :key="path.id">
-          {{ fullDate(path.createdAt) }} ·
-          {{ path.path.nodes.map((n) => n.title).join(' → ') || '未指定目标' }}
-        </p>
-      </details>
-      <section class="panel planning-history">
-        <h2>规划后的实际训练</h2>
+      <details v-if="mode === 'knowledge'" class="panel planning-history">
+        <summary>规划后的实际训练</summary>
         <p v-if="state.followup" class="small">
           当前逾期复习 {{ state.followup.overdue }} 题 · 迁移独立完成
           {{ state.followup.transferIndependent }} / 已评价 {{ state.followup.transferEvaluated }} ·
-          迁移待验证 {{ state.followup.transferPending }}。这些是当前账号整体状态，不能全部归因于新规划。
-        </p>
-        <p class="small subtle">
-          只统计已采纳计划的当日评价与用户记录用时。独立完成还需匹配个人 AC
-          且没有提示；缺少评价不当作失败，缺少用时不补估值。这里是观察数据，不能证明算法带来了学习提升。
+          迁移待验证 {{ state.followup.transferPending }}。
         </p>
         <p v-if="!state.outcomes.length" class="quiet-empty">
           尚无已采纳计划的后续记录。积累训练后可比较预估和实际用时。
@@ -312,7 +467,38 @@ watch(owner, () => {
             </tbody>
           </table>
         </div>
-      </section>
+      </details>
+      <details v-if="mode !== 'knowledge' && (timeline.length || state.paths.length > 1)" class="panel planning-history">
+        <summary>计划历史与版本</summary>
+        <div v-for="item in timeline" :key="item.kind + item.id" class="history-row">
+          <span>
+            <span class="badge" :class="item.kind === 'plan' ? 'pending' : 'reviewing'">
+              {{ item.kind === 'plan' ? '规划' : 'AI' }}
+            </span>
+            {{ item.label }} · {{ item.status }}
+          </span>
+          <span class="history-actions">
+            <button v-if="item.decision" class="small-button" @click="decision = item.decision">
+              查看版本
+            </button>
+            <button
+              v-if="item.revision && !item.revision.reverted"
+              class="small-button"
+              :disabled="aiBusy"
+              @click="revertAi(item.id)"
+            >
+              撤回此版本
+            </button>
+          </span>
+        </div>
+        <template v-if="state.paths.length > 1">
+          <h3>目标路径变化</h3>
+          <p v-for="path in state.paths" :key="path.id">
+            {{ fullDate(path.createdAt) }} ·
+            {{ path.path.nodes.map((n) => n.title).join(' → ') || '未指定目标' }}
+          </p>
+        </template>
+      </details>
     </template>
   </div>
 </template>
@@ -369,6 +555,53 @@ watch(owner, () => {
 }
 .planning-options > .button-row {
   margin-top: 24px;
+}
+.planning-preview {
+  padding: 24px;
+}
+.planning-preview h2 {
+  margin: 10px 0;
+}
+.preview-switches {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.advanced-targets summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--muted);
+}
+.advanced-targets p {
+  margin: 8px 0 0;
+}
+.plan-switch {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  cursor: pointer;
+  margin: 0;
+}
+.plan-switch input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin: 0;
+}
+.history-actions {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+.planning-history h3 {
+  margin: 16px 0 8px;
+  font-size: 14px;
+}
+.goal-choices {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
 }
 .table-scroll {
   overflow: auto;

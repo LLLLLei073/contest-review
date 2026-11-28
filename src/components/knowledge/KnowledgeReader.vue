@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import type { KnowledgeCard } from '../../../shared/knowledge';
-import type { ExperienceCard } from '../../../shared/learning-domain';
+import { difficultyTiers, type KnowledgeCard } from '../../../shared/knowledge';
+import type { ExperienceCard, TemplateRecord } from '../../../shared/learning-domain';
 import Markdown from '../Markdown.vue';
 import {
   readKnowledgeReading,
@@ -16,13 +16,13 @@ const props = defineProps<{
   cards: KnowledgeCard[];
   all: KnowledgeCard[];
   experiences: (ExperienceCard & { sourceValid: boolean })[];
+  templates: TemplateRecord[];
   owner: string;
   active: boolean;
 }>();
 const emit = defineEmits<{
-  graph: [id: string];
   experience: [id: string];
-  ask: [question: string];
+  template: [id: string];
 }>();
 const route = useRoute();
 const selected = computed(() => props.cards.find((c) => c.id === route.query.card) ?? props.cards[0]);
@@ -96,9 +96,14 @@ const successors = computed(() =>
 const related = computed(() =>
   props.experiences.filter((c) => c.knowledgeIds.includes(selected.value?.id ?? '')),
 );
+const relatedTemplates = computed(() =>
+  props.templates.filter((t) => t.knowledgeIds.includes(selected.value?.id ?? '')),
+);
+const tier = (level: number) =>
+  difficultyTiers.find((t) => t.level === level) ?? difficultyTiers[0];
 const cardLink = (id: string) => ({
   path: '/knowledge',
-  query: { ...route.query, view: 'library', card: id, experience: undefined },
+  query: { ...route.query, view: 'library', card: id, experience: undefined, template: undefined },
 });
 </script>
 <template>
@@ -159,7 +164,14 @@ const cardLink = (id: string) => ({
       aria-label="知识正文"
     >
       <header class="reading-head">
-        <span class="eyebrow">{{ selected.category }}</span>
+        <div class="reading-eyebrow">
+          <span class="eyebrow">{{ selected.category }}</span>
+          <span class="difficulty-badge" :data-level="selected.difficulty"
+            ><i class="diff-dot" aria-hidden="true"></i>{{ tier(selected.difficulty).name }}<small
+              >· CF {{ tier(selected.difficulty).band }}</small
+            ></span
+          >
+        </div>
         <h2>{{ selected.title }}</h2>
         <p class="reading-summary">{{ selected.summary }}</p>
         <div class="alias-list">
@@ -180,14 +192,41 @@ const cardLink = (id: string) => ({
         <RouterLink :to="{ path: '/problems', query: { tag: selected.tags[0] } }" class="small-button"
           >查找相关练习 →</RouterLink
         >
-        <button
+        <RouterLink
           class="small-button"
-          @click="emit('ask', '请结合我的复盘，解释' + selected.title + '的适用条件和常见错误。')"
+          :to="{
+            path: '/companion',
+            query: { ask: '请结合我的复盘，解释' + selected.title + '的适用条件和常见错误。' },
+          }"
         >
           围绕此知识提问
-        </button>
+        </RouterLink>
+        <button class="small-button" @click="emit('template', 'new')">提交我的模板</button>
       </div>
       <Markdown :text="selected.content" />
+      <section class="knowledge-templates" aria-label="知识模板">
+        <div class="templates-head">
+          <h3>
+            该知识点的模板
+            <span class="small subtle" aria-hidden="true">{{ relatedTemplates.length }}</span>
+          </h3>
+          <p class="small subtle">沉淀你自己的模板与思路：确认后进入检索，星澪回答该知识点时会直接引用。</p>
+        </div>
+        <p v-if="!relatedTemplates.length" class="small subtle">
+          还没有模板。点击「提交我的模板」，把这道知识点的模板代码与用法写进知识库——不用再跳转到其他 OJ。
+        </p>
+        <details v-for="t in relatedTemplates" :key="t.id" class="knowledge-template">
+          <summary>
+            <strong>{{ t.title }}</strong>
+            <span v-if="t.language" class="tag">{{ t.language }}</span>
+            <span class="badge" :class="t.confirmed ? 'mastered' : 'reviewing'">
+              {{ t.confirmed ? '已入库' : t.reviewStatus === 'rejected' ? '审核未通过' : '草稿' }}
+            </span>
+            <button class="small-button" @click.prevent="emit('template', t.id)">编辑</button>
+          </summary>
+          <Markdown :text="t.content" />
+        </details>
+      </section>
       <section class="knowledge-connections" aria-label="关联学习">
         <div>
           <h3>先修知识</h3>
@@ -228,8 +267,10 @@ const cardLink = (id: string) => ({
         </button>
       </section>
       <footer class="reading-footer">
-        <button class="small-button" @click="emit('graph', selected.id)">查看关联</button>
-        <RouterLink to="/?view=path" class="small-button">查看学习路径 →</RouterLink>
+        <RouterLink :to="{ path: '/knowledge', query: { view: 'tree' } }" class="small-button"
+          >在技能树中查看关联</RouterLink
+        >
+        <RouterLink to="/?view=plan" class="small-button">查看学习路径 →</RouterLink>
         <span class="small subtle">阅读与问答不计为独立完成证据</span>
       </footer>
     </article>
@@ -369,6 +410,88 @@ const cardLink = (id: string) => ({
   margin: 10px 0;
   font-size: 28px;
   letter-spacing: -0.03em;
+}
+.reading-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.difficulty-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--diff, var(--muted));
+  border-color: color-mix(in srgb, var(--diff, var(--muted)) 45%, var(--line));
+  background: color-mix(in srgb, var(--diff, var(--muted)) 9%, transparent);
+}
+.difficulty-badge small {
+  font-weight: 400;
+  color: var(--muted);
+}
+.diff-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--diff, var(--muted));
+  flex: none;
+}
+.knowledge-templates {
+  border-top: 1px solid var(--line);
+  margin-top: 28px;
+  padding-top: 24px;
+}
+.templates-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.templates-head h3 {
+  font-size: 14px;
+  margin: 0 0 8px;
+}
+.templates-head p {
+  margin: 0;
+}
+.knowledge-template {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-top: 10px;
+  background: color-mix(in srgb, var(--canvas) 55%, transparent);
+}
+.knowledge-template summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  cursor: pointer;
+  list-style: none;
+}
+.knowledge-template summary::-webkit-details-marker {
+  display: none;
+}
+.knowledge-template summary::before {
+  content: '▸';
+  color: var(--muted);
+  transition: transform 200ms;
+}
+.knowledge-template[open] summary::before {
+  transform: rotate(90deg);
+}
+.knowledge-template summary strong {
+  font-size: 14px;
+}
+.knowledge-template summary .badge {
+  font-size: 11px;
 }
 .reading-summary {
   color: var(--muted);

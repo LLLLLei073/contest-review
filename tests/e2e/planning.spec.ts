@@ -37,18 +37,23 @@ test('offline-capable learning path and budget plan preview, apply, replace and 
   await expect(page.locator('.profile-chip')).toContainText('planning_browser');
   await page.getByRole('link', { name: '今日训练', exact: true }).click();
   const original = await page.locator('.daily-panel').nth(1).locator('.daily-task strong').allTextContents();
-  await page.getByRole('button', { name: '学习路径', exact: true }).click();
-  await page.getByLabel('实现与模拟', { exact: true }).check();
-  await page.getByLabel('二分答案', { exact: true }).check();
-  await page.getByRole('button', { name: '保存学习方向与时间' }).click();
+  await page.getByRole('button', { name: '计划', exact: true }).click();
+  // 目标知识点在「高级」折叠内，展开后勾选。
+  const directionCard = page.locator('.planning-options');
+  await directionCard.locator('.advanced-targets summary').click();
+  const knowledgeChoices = page.locator('.knowledge-choices:not(.goal-choices)');
+  await knowledgeChoices.getByLabel('实现与模拟', { exact: true }).check();
+  await knowledgeChoices.getByLabel('二分答案', { exact: true }).check();
+  // 领域默认从周目标同步（实现与模拟）；一次保存同时写偏好与领域。
+  await directionCard.getByRole('button', { name: /保存学习方向/ }).click();
   await expect(page.locator('.path-steps>li')).toHaveCount(2);
   await expect(page.locator('.path-steps>li').first()).toContainText('实现与模拟');
   await page.getByLabel('每天可用时间').selectOption('15');
-  await page.getByRole('button', { name: '预览未来计划' }).click();
+  await page.getByRole('button', { name: '预览未来计划', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('至少需要 70 分钟');
   await expect(page.getByRole('button', { name: '确认采用此计划' })).toBeDisabled();
   await page.getByLabel('每天可用时间').selectOption('90');
-  await page.getByRole('button', { name: '预览未来计划' }).click();
+  await page.getByRole('button', { name: '预览未来计划', exact: true }).click();
   await expect(page.getByRole('button', { name: '确认采用此计划' })).toBeEnabled();
   const selected = await page.locator('.planned-tasks strong').allTextContents();
   expect(selected).toHaveLength(2);
@@ -63,7 +68,7 @@ test('offline-capable learning path and budget plan preview, apply, replace and 
   await expect
     .poll(() => page.locator('.daily-panel').nth(1).locator('.daily-task strong').allTextContents())
     .toEqual(original);
-  await page.getByRole('button', { name: '学习路径', exact: true }).click();
+  await page.getByRole('button', { name: '计划', exact: true }).click();
   await page.reload();
   await expect(page.locator('.path-steps>li')).toHaveCount(2);
   await page.setViewportSize({ width: 390, height: 844 });

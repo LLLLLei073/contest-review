@@ -40,7 +40,7 @@ watch(() => props.source + props.contestId, load);
       {{ busy ? '分析中…' : '生成比赛策略建议' }}
     </button>
     <p v-if="error" class="alert error" role="alert">{{ error }}</p>
-    <RouterLink to="/?view=training">进入次日计划</RouterLink>
+    <RouterLink to="/?view=plan">进入计划工作台</RouterLink>
     <RouterLink to="/contests?view=upsolve">查看赛后补题清单 →</RouterLink>
     <article v-for="r in records" :key="r.id" class="learning-card">
       <template v-if="r.kind === 'coach'"

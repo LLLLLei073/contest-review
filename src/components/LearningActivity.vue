@@ -3,21 +3,12 @@ import { computed, ref } from 'vue';
 import { fullDate } from '../api';
 import Markdown from './Markdown.vue';
 import type { useLearningState } from '../learningState';
-import type { LearningRecord } from '../../shared/learning-domain';
-const props = defineProps<{ mode: string; session: ReturnType<typeof useLearningState> }>();
+const props = defineProps<{
+  mode: string;
+  session: ReturnType<typeof useLearningState>;
+}>();
 const { state, loading, busy, error, message, load, run } = props.session;
 const records = computed(() => state.value?.records ?? []);
-const auto = computed(() => records.value.some((r) => r.kind === 'preferences' && r.auto));
-const explainedPlan = ref<Extract<LearningRecord, { kind: 'revision' }>>();
-async function explainPlan() {
-  const result = await run('agent', { automatic: false, preview: true });
-  if (result?.kind === 'revision') explainedPlan.value = result;
-}
-async function applyExplainedPlan() {
-  if (!explainedPlan.value) return;
-  const result = await run('agent-apply', explainedPlan.value);
-  if (result) explainedPlan.value = undefined;
-}
 const period = ref<'30' | 'all'>('30');
 const transferMinutes = ref<Record<string, number>>({});
 const transferLabels = { pending: '待验证', independent: '独立完成', hint: '借助提示', failed: '未完成' };
@@ -88,59 +79,9 @@ async function evaluate(id: string, result: 'independent' | 'hint' | 'failed') {
             <RouterLink v-for="k in f.knowledgeIds" :key="k" :to="'/knowledge?card=' + k"
               >{{ state?.knowledge.find((n) => n.id === k)?.title }}
             </RouterLink>
-            <p><RouterLink to="/?view=path">在学习路径中选择目标并预览安排 →</RouterLink></p>
+            <p><RouterLink to="/?view=plan">在学习路径中选择目标并预览安排 →</RouterLink></p>
           </div></template
         >
-      </article>
-    </section>
-    <section v-if="mode === 'training'" class="learning-stack">
-      <div class="panel learning-card learning-stack">
-        <h2>次日训练计划</h2>
-        <p>
-          AI
-          解释本地规划引擎的推荐理由。最终安排由先修、时间预算和周目标约束决定，每栏最多五题，当天题单保持稳定。
-        </p>
-        <label
-          ><input
-            type="checkbox"
-            :checked="auto"
-            :disabled="busy"
-            @change="run('preferences', { auto: !auto })"
-          />自动调整次日计划（仅在应用运行时触发）</label
-        ><button class="button" :disabled="busy" @click="explainPlan">生成次日计划</button
-        ><RouterLink to="/">查看今日题单与周目标</RouterLink>
-      </div>
-      <article v-if="explainedPlan" class="panel learning-card">
-        <h3>{{ explainedPlan.date }} · AI 讲解预览</h3>
-        <Markdown :text="explainedPlan.reason" />
-        <p>调整前：{{ explainedPlan.before.newKeys.join('、') || '尚未生成' }}</p>
-        <p>调整后：{{ explainedPlan.after.newKeys.join('、') }}</p>
-        <p class="subtle">题单尚未变更。确认时会重新校验账号、预算、学习证据与候选状态。</p>
-        <button class="primary" :disabled="busy" @click="applyExplainedPlan">确认采用讲解方案</button>
-        <button :disabled="busy" @click="explainedPlan = undefined">放弃此预览</button>
-      </article>
-      <article
-        v-for="r in records
-          .filter((r) => r.kind === 'revision' || r.kind === 'agent-run')
-          .slice()
-          .reverse()"
-        :key="r.id"
-        class="panel learning-card"
-      >
-        <template v-if="r.kind === 'revision'"
-          ><h3>{{ r.date }} · {{ r.reverted ? '已撤回' : '计划修订' }}</h3>
-          <Markdown :text="r.reason" />
-          <p>调整前：{{ r.before.newKeys.join('、') }}</p>
-          <p>调整后：{{ r.after.newKeys.join('、') }}</p>
-          <details>
-            <summary>输入摘要</summary>
-            <pre>{{ r.inputSummary }}</pre>
-          </details>
-          <button class="small-button" :disabled="busy || r.reverted" @click="run('revert', { id: r.id })">
-            撤回此版本
-          </button></template
-        >
-        <p v-else-if="r.kind === 'agent-run'">{{ fullDate(r.createdAt) }} · {{ r.message }}</p>
       </article>
     </section>
     <section v-if="mode === 'transfers'" class="learning-stack">

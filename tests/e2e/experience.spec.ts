@@ -33,7 +33,7 @@ test('legacy destinations, explicit settings links, invalid sections and browser
   await prepare(page, pages);
   for (const [old, target] of [
     ['/knowledge?view=diagnosis&card=binary-search', '/statistics?view=diagnosis'],
-    ['/knowledge?view=training', '/?view=training'],
+    ['/knowledge?view=training', '/?view=plan'],
     ['/knowledge?view=transfers', '/?view=transfers'],
     ['/statistics?view=upsolve&contest=cf%3A6000', '/contests?view=upsolve'],
     ['/statistics?view=health', '/settings?view=sync'],

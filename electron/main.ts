@@ -207,6 +207,7 @@ function createWindow() {
       contextIsolation: true,
       preload: join(__dirname, 'preload.cjs'),
     },
+    icon: join(__dirname, 'icon.png'),
   });
   window.once('ready-to-show', () => window?.show());
   const origin = `http://127.0.0.1:${serverPort}`;

@@ -5,6 +5,7 @@ const text = z.string().max(50000);
 export const agentContextSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('general') }),
   z.object({ kind: z.literal('problem'), problemKey: z.string().min(1).max(200) }),
+  z.object({ kind: z.literal('skill'), skillId: id }),
   z.object({
     kind: z.literal('contest'),
     source: z.enum(['cf', 'atcoder', 'xcpc']),

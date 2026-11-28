@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { cardSchema, type ExperienceCard } from '../shared/learning-domain';
+import {
+  cardSchema,
+  templateSchema,
+  type ExperienceCard,
+  type TemplateRecord,
+} from '../shared/learning-domain';
 
 const draftSchema = z
   .object({
@@ -65,5 +70,62 @@ export function removeExperienceDraft(storage: StorageAccess, owner: string, id:
     return '';
   } catch {
     return '无法清除本浏览器的旧编辑记录；下次打开时请核对已保存版本。';
+  }
+}
+
+/** 模板草稿：与经验卡同模式（base + 编辑副本），按账号与模板 id 暂存。 */
+const templateDraftSchema = z.object({
+  version: z.literal(1),
+  base: templateSchema.nullable(),
+  template: templateSchema,
+});
+export type TemplateDraft = z.infer<typeof templateDraftSchema>;
+const templateKey = (owner: string, id: string) =>
+  'contest-review:knowledge-template-draft:v1:' + encodeURIComponent(owner) + ':' + encodeURIComponent(id);
+
+export function templateRevision(template: TemplateRecord): string {
+  return JSON.stringify([
+    template.id,
+    template.title,
+    template.language ?? null,
+    template.content,
+    [...template.knowledgeIds].sort(),
+    template.confirmed,
+  ]);
+}
+
+export function readTemplateDraft(
+  storage: StorageAccess,
+  owner: string,
+  id: string,
+): { draft?: TemplateDraft; error?: string } {
+  try {
+    const value = storage().getItem(templateKey(owner, id));
+    if (!value) return {};
+    const parsed = templateDraftSchema.safeParse(JSON.parse(value));
+    if (!parsed.success || parsed.data.template.id !== id)
+      return { error: '本地模板编辑记录无法识别，已保留原记录；请核对当前模板后再编辑。' };
+    return { draft: parsed.data };
+  } catch {
+    return { error: '无法读取本浏览器的模板编辑记录，请在离开页面前保存模板。' };
+  }
+}
+
+export function writeTemplateDraft(storage: StorageAccess, owner: string, draft: TemplateDraft): string {
+  try {
+    const value = templateDraftSchema.parse(draft);
+    storage().setItem(templateKey(owner, value.template.id), JSON.stringify(value));
+    return '';
+  } catch {
+    return '本地暂存失败，编辑仍保留在本页；请保存模板后再离开或刷新。';
+  }
+}
+
+export function removeTemplateDraft(storage: StorageAccess, owner: string, id: string): string {
+  try {
+    storage().removeItem(templateKey(owner, id));
+    return '';
+  } catch {
+    return '无法清除本浏览器的旧模板编辑记录；下次打开时请核对已保存版本。';
   }
 }

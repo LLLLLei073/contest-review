@@ -180,7 +180,13 @@ export class ProgramService {
       throw new Error('请先完成一次 Codeforces 同步以获取公开题库，再生成训练计划');
     if (this.active()) throw new Error('已有进行中的长期计划，请先放弃当前计划再重新生成');
     const { rows, submissions, attempts, mastery, weak, band, suggestedFocus } = this.analysis();
-    let chosen = focus?.length ? (focus as CategoryName[]) : suggestedFocus;
+    // 主攻方向默认链：显式选择 > 本周目标类目（用户声明的方向优先） > 掌握度薄弱兜底。
+    const goalCategories = this.store.weeklyGoal(this.now())?.categories ?? [];
+    let chosen = focus?.length
+      ? (focus as CategoryName[])
+      : goalCategories.length
+        ? (goalCategories.slice(0, 2) as CategoryName[])
+        : suggestedFocus;
     let effectiveBand = band;
     let effectiveDailyCount = dailyCount;
     let effectiveStyle: 'balanced' | 'sprint' | 'steady' = style;
@@ -192,6 +198,11 @@ export class ProgramService {
     for (const profile of this.profiles())
       for (const plan of this.store.all<{ newKeys: string[] }>('daily_plans', profile))
         for (const key of plan.newKeys) blocked.add(key);
+    // 已应用规划决策对 AtCoder 绑定账号写在 daily: 命名空间——同样排除，避免重复选题。
+    for (const plan of this.store.externalAll<{ newKeys: string[] }>(
+      `daily:${this.store.active() || '-'}:${(this.store.activeAtcoder() || '').toLowerCase() || '-'}`,
+    ))
+      for (const key of plan.newKeys) blocked.add(key);
     if (carryOver) {
       const previous = this.records().find(
         (p) => p.id === carryOver.fromProgramId && (p.status === 'completed' || p.status === 'abandoned'),
@@ -230,6 +241,8 @@ export class ProgramService {
     );
     const atcoderPool =
       includeAtcoder && cf ? this.atcoderPool(blocked) : [];
+    // 选题扰动种子：同日放弃后重新生成换一批平局题（计划内重放仍确定）。
+    const seed = crypto.randomUUID();
     const { program, warnings } = buildProgram({
       today: localDay(this.now()),
       duration,
@@ -244,6 +257,7 @@ export class ProgramService {
       minutesPerProblem: minutes.minutes,
       minutesBasis: minutes.basis,
       atcoderPool,
+      seed,
     });
     if (weak.size === 0)
       warnings.push('暂无失败与错题记录，针对性权重按掌握度与题目质量先验兜底');
@@ -257,11 +271,14 @@ export class ProgramService {
       createdAt: this.now().toISOString(),
       basis: carryNote ? `${program.basis}；${carryNote}` : program.basis,
       style: effectiveStyle,
+      seed,
     });
-    // 一个账号同时只保留一份草稿，重复生成直接覆盖。
+    // 一个账号同时只保留一份草稿：草稿一律以自身 id 为 key 存储（历史 'draft'
+    // 字面量 key 是旧版残留——abandon 按 id 写副本后原行残留，导致预览永不消失）。
     for (const old of this.records().filter((p) => p.status === 'draft'))
       this.store.externalDelete(this.scope(), old.id);
-    this.store.externalPut(this.scope(), 'draft', record);
+    this.store.externalDelete(this.scope(), 'draft');
+    this.store.externalPut(this.scope(), record.id, record);
     const result = this.state();
     result.generationWarnings = warnings;
     return result;
@@ -287,6 +304,9 @@ export class ProgramService {
       (p) => p.id === id && (p.status === 'draft' || p.status === 'active'),
     );
     if (!found) throw new Error('计划不存在或已结束');
+    // 草稿以自身 id 为 key 存储；abandon 原地改状态即可（无残留行）。
+    // 旧版 'draft' 字面量 key 的残留行在此一并清理。
+    this.store.externalDelete(this.scope(), 'draft');
     this.store.externalPut(
       this.scope(),
       found.id,

@@ -39,6 +39,10 @@ interface ProgramState {
   catalog: Record<string, ProgramCatalogEntry>;
 }
 const state = ref<ProgramState | null>(null);
+const props = defineProps<{
+  /** 计划工作台嵌入态：去掉独立卡外壳与卡头，由外层「未来计划」卡承担标题。 */
+  embedded?: boolean;
+}>();
 const emit = defineEmits<{ refresh: [] }>();
 const error = ref('');
 const busy = ref(false);
@@ -51,6 +55,20 @@ const includeAtcoder = ref(false);
 const swapping = ref('');
 const aiReport = ref<{ findings: ProgramReportFinding[]; warnings: string[] } | null>(null);
 const aiBusy = ref(false);
+// 计划页精简：向导默认折叠，「开启长期计划」点击后才展开。
+const wizardOpen = ref(false);
+// 已采纳的未来规划决策与长期计划日期重叠时提示，避免「谁覆盖谁」的困惑。
+const planOverlap = ref<string[]>([]);
+async function loadPlans() {
+  try {
+    const next = await api<{ decisions: { status: string; request: { date: string } }[] }>('/planning/state');
+    planOverlap.value = next.decisions
+      .filter((d) => d.status === 'applied')
+      .map((d) => d.request.date);
+  } catch {
+    planOverlap.value = [];
+  }
+}
 const statusLabels: Record<string, string> = {
   done: '已完成',
   partial: '部分完成',
@@ -66,6 +84,11 @@ const statusClasses: Record<string, string> = {
 const weakest = computed(() =>
   [...(state.value?.analysis.mastery ?? [])].sort((a, b) => a.score - b.score).slice(0, 3),
 );
+const overlapDates = computed(() => {
+  const program = state.value?.draft ?? state.value?.active;
+  if (!program) return [];
+  return planOverlap.value.filter((date) => program.days.some((d) => d.date === date)).sort();
+});
 const program = computed(() => state.value?.draft ?? state.value?.active ?? null);
 const isDraft = computed(() => !!state.value?.draft);
 async function load() {
@@ -75,6 +98,7 @@ async function load() {
     state.value = await api<ProgramState>('/program/state');
     aiReport.value = null;
     if (!focus.value.length) focus.value = [...state.value.analysis.suggestedFocus];
+    void loadPlans();
   } catch (e) {
     error.value = (e as Error).message;
   } finally {
@@ -255,8 +279,8 @@ function problemInfo(key: string) {
 onMounted(load);
 </script>
 <template>
-  <div class="panel program-panel" :aria-busy="loading">
-    <div class="section-head">
+  <div :class="embedded ? 'program-embed' : 'panel program-panel'" :aria-busy="loading">
+    <div v-if="!embedded" class="section-head">
       <div>
         <span class="eyebrow">LONG-RUN PROGRAM</span>
         <h2>长期训练计划</h2>
@@ -269,7 +293,13 @@ onMounted(load);
     <div v-if="error" class="alert error" role="alert">{{ error }}<button @click="load">重试</button></div>
 
     <template v-if="state && !state.draft && !state.active">
-      <div class="program-wizard">
+      <p v-if="!wizardOpen" class="small subtle program-closed-note">
+        用 7/14 天的渐进弧线一次性覆盖未来两周：自动换题、漏题顺延补做、复盘节点与挑战日内置。
+      </p>
+      <button v-if="!wizardOpen" class="button" @click="wizardOpen = true">
+        <Sparkles :size="15" /> 开启长期计划
+      </button>
+      <div v-show="wizardOpen" class="program-wizard">
         <div class="program-field">
           <span class="program-label">计划时长</span>
           <div class="button-row">
@@ -337,7 +367,7 @@ onMounted(load);
         <button class="button primary" :disabled="busy || loading" @click="generate">
           <Sparkles :size="15" /> 分析并生成全部 {{ duration }} 天预览
         </button>
-        <p class="small subtle">
+        <p class="small subtle program-panel-notes">
           新题仅从 Codeforces 公开题库选取（含全网通过数质量评估）；AtCoder/洛谷仅参与复习与统计。
         </p>
       </div>
@@ -376,6 +406,11 @@ onMounted(load);
             {{ state.progress.percent }}% · 完成 {{ state.progress.doneDays }} 天
           </p>
           <p v-else-if="isDraft" class="small">共 {{ program.days.length }} 天，确认后立即生效</p>
+          <p v-if="overlapDates.length" class="small program-hint">
+            <Gauge :size="13" /> {{ overlapDates.length }} 天已有已采纳的规划安排（{{
+              overlapDates.slice(0, 3).join('、')
+            }}{{ overlapDates.length > 3 ? ' 等' : '' }}）；确认后这些天以长期计划题单为准。
+          </p>
           <p v-if="state.summary" class="small subtle">
             已完成 {{ state.summary.ac }}/{{ state.summary.total }} 题 · 独立做出 {{ state.summary.independent }} 题
           </p>
@@ -512,7 +547,9 @@ onMounted(load);
         </ol>
       </section>
 
-      <div class="program-timeline">
+      <details class="program-timeline-wrap">
+        <summary>完整时间线与换题（{{ program.duration }} 天）</summary>
+        <div class="program-timeline">
         <article
           v-for="(day, index) in program.days"
           :key="day.date"
@@ -567,7 +604,8 @@ onMounted(load);
             </li>
           </ul>
         </article>
-      </div>
+        </div>
+      </details>
     </template>
 
     <div v-if="loading && !state" class="quiet-empty" role="status">正在读取训练计划…</div>

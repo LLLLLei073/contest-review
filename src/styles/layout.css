@@ -55,9 +55,33 @@ button:disabled {
   color: var(--on-highlight);
 }
 button:focus-visible,
-a:focus-visible {
+a:focus-visible,
+summary:focus-visible {
   outline: 2px solid var(--highlight);
   outline-offset: 3px;
+}
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--highlight);
+  outline-offset: 1px;
+}
+/* 键盘跳转链接：默认移出屏幕，获得焦点时固定显示在左上角。 */
+.skip-link {
+  position: absolute;
+  top: -48px;
+  left: 12px;
+  z-index: 300;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--highlight);
+  box-shadow: 0 6px 30px color-mix(in srgb, var(--shadow-color) 19%, transparent);
+  transition: top var(--motion-fast) var(--motion-out);
+}
+.skip-link:focus-visible {
+  top: 12px;
 }
 input,
 textarea,
@@ -221,7 +245,7 @@ svg {
 .sidebar-note p {
   line-height: 1.85;
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--text-base);
   font-family: inherit;
   margin-top: 0;
 }
@@ -260,7 +284,7 @@ svg {
 }
 .breadcrumb {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .breadcrumb span {
   margin: 0 16px;
@@ -274,7 +298,7 @@ svg {
   display: flex;
   gap: 10px;
   align-items: center;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--ink);
 }
 .profile-chip > span:not(.avatar) {
@@ -312,7 +336,7 @@ svg {
   margin-bottom: 7px;
 }
 .page-head p {
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--muted);
   margin-top: 7px;
 }
@@ -321,7 +345,7 @@ svg {
   align-items: center;
   gap: 8px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
   white-space: nowrap;
 }
 .metrics {
@@ -341,7 +365,7 @@ svg {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 .metric strong {
@@ -408,7 +432,7 @@ svg {
   font-size: 17px;
 }
 .section-head p {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--muted);
   margin-top: 5px;
 }
@@ -416,7 +440,7 @@ svg {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   color: var(--muted);
   background: transparent;
@@ -465,7 +489,7 @@ svg {
 .problem-table td {
   padding: 20px 15px;
   border-bottom: 1px solid var(--line);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .problem-table tr:last-child td {
   border-bottom: 0;
@@ -478,7 +502,7 @@ svg {
   align-items: baseline;
   gap: 10px;
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .problem-index {
   font-size: 10px;
@@ -506,7 +530,7 @@ svg {
   color: var(--muted);
   background: var(--surface-raised);
   font-family: Consolas, monospace;
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
 }
 .badge {
@@ -526,8 +550,8 @@ svg {
   color: var(--muted);
 }
 .badge.mastered {
-  background: var(--surface-raised);
-  color: var(--muted);
+  background: color-mix(in srgb, var(--green) 12%, var(--paper));
+  color: var(--green-dark);
 }
 .solve-label {
   font-size: 10px;
@@ -540,7 +564,7 @@ svg {
   color: var(--muted);
 }
 .small {
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .mono {
   font-family: Consolas, monospace;
@@ -556,7 +580,7 @@ svg {
   font-weight: 500;
 }
 .empty-state p {
-  font-size: 12px;
+  font-size: var(--text-sm);
   margin: 7px 0 19px;
   color: var(--muted);
 }
@@ -573,7 +597,7 @@ svg {
 .quiet-empty {
   padding: 30px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-sm);
   text-align: center;
   line-height: 1.8;
 }
@@ -609,7 +633,7 @@ svg {
   margin: 8px 0;
 }
 .welcome-card p {
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--muted);
   margin-bottom: 17px;
 }
@@ -638,7 +662,7 @@ svg {
   background: var(--surface-raised);
   border: 1px solid var(--line);
   border-radius: 7px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1.7;
   color: var(--muted);
   margin: 15px 0;
@@ -652,12 +676,20 @@ svg {
 .alert.success {
   background: var(--surface-raised);
 }
-.toast {
+/* 通知堆叠容器：右下角纵向排列，避开左侧主导航；空容器不拦截页面点击。 */
+.toast-stack {
   position: fixed;
   bottom: 25px;
-  left: 50%;
-  transform: translateX(-50%);
+  right: 25px;
   z-index: 100;
+  display: grid;
+  gap: 10px;
+  justify-items: stretch;
+  max-width: min(420px, 90vw);
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -667,7 +699,22 @@ svg {
   background: var(--accent-soft);
   box-shadow: 0 6px 30px color-mix(in srgb, var(--shadow-color) 19%, transparent);
   max-width: 90vw;
-  font-size: 12px;
+}
+/* ≤950px 时主导航变为底部条，通知抬到其上方，不再遮挡页签点击。 */
+@media (max-width: 950px) {
+  .toast-stack {
+    bottom: calc(25px + var(--mobile-nav-height) + env(safe-area-inset-bottom));
+  }
+}
+  align-items: center;
+  gap: 12px;
+  border-radius: 9px;
+  padding: 14px 18px;
+  color: var(--ink);
+  background: var(--accent-soft);
+  box-shadow: 0 6px 30px color-mix(in srgb, var(--shadow-color) 19%, transparent);
+  max-width: 90vw;
+  font-size: var(--text-sm);
 }
 .toast button {
   color: var(--ink);
@@ -720,7 +767,7 @@ svg {
   border: 0;
   padding: 9px 0;
   width: 100%;
-  font-size: 12px;
+  font-size: var(--text-sm);
   background: transparent;
 }
 .search-field input:focus {
@@ -735,7 +782,7 @@ svg {
 .segmented button {
   background: none;
   border: 0;
-  font-size: 11px;
+  font-size: var(--text-xs);
   padding: 7px 13px;
   color: var(--muted);
   white-space: nowrap;
@@ -809,7 +856,7 @@ svg {
   padding: 0 0 15px;
 }
 .modal > p {
-  font-size: 12px;
+  font-size: var(--text-sm);
   margin-bottom: 24px;
 }
 .form-grid {
@@ -822,7 +869,7 @@ svg {
   display: inline-flex;
   gap: 8px;
   align-items: center;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--muted);
   margin-bottom: 20px;
 }
@@ -862,7 +909,7 @@ svg {
   border-radius: 0;
   padding: 18px 0;
   background: none;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .tabs button.active {
@@ -876,7 +923,7 @@ svg {
   font-size: 9px;
 }
 .editor-body {
-  padding: 24px;
+  padding: var(--space-5);
 }
 .editor-toolbar {
   display: flex;
@@ -928,7 +975,7 @@ svg {
   margin: 13px 0 25px;
 }
 .inline-input input {
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .inline-input button {
   font-size: 10px;
@@ -951,10 +998,10 @@ svg {
   font-weight: 400;
 }
 .note-field textarea {
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .note-field > select {
-  font-size: 11px;
+  font-size: var(--text-xs);
   margin-bottom: 12px;
 }
 .code-input {
@@ -1031,12 +1078,12 @@ svg {
   margin: 22px 0 13px;
 }
 .side-card label {
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .side-card input,
 .side-card select,
 .side-card textarea {
-  font-size: 11px;
+  font-size: var(--text-xs);
   width: 100%;
 }
 .wide {
@@ -1046,7 +1093,7 @@ svg {
   border: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .timeline-row {
   display: flex;
@@ -1060,7 +1107,7 @@ svg {
 }
 .timeline-row a {
   font-family: Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .timeline-row small {
@@ -1075,7 +1122,7 @@ svg {
 }
 .verdict {
   font-family: Consolas, monospace;
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 700;
   background: var(--surface-raised);
   color: var(--danger);
@@ -1120,7 +1167,7 @@ svg {
   background: none;
   padding: 0;
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--ink);
   text-align: left;
 }
@@ -1176,7 +1223,7 @@ svg {
   border: 1px solid var(--line);
   background: var(--paper);
   border-radius: 6px;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .markdown code {
   font-family: Consolas, monospace;
@@ -1231,7 +1278,7 @@ svg {
   border-radius: 8px;
   background: var(--paper);
   padding: 7px 8px;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .contest-source-tabs button.active {
   background: var(--surface-raised);
@@ -1248,13 +1295,13 @@ svg {
   padding: 0 16px 12px;
 }
 .contest-filter select {
-  font-size: 12px;
+  font-size: var(--text-sm);
   width: 100%;
 }
 .contest-result-count {
   margin: 0;
   padding: 0 16px 10px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .contest-list-results {
@@ -1288,7 +1335,7 @@ svg {
   margin-bottom: 4px;
 }
 .contest-item h3 {
-  font-size: 14px;
+  font-size: var(--text-base);
   line-height: 1.4;
   margin: 0;
 }
@@ -1313,7 +1360,7 @@ svg {
 .contest-pagination {
   padding: 10px 16px;
   border-top: 1px solid var(--line);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .contest-pagination .small-button,
 .contest-report-navigation .small-button {
@@ -1349,14 +1396,14 @@ svg {
   font-weight: 400;
 }
 .contest-placeholder p {
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .contest-editor form > label {
-  font-size: 12px;
+  font-size: var(--text-sm);
   margin-top: 25px;
 }
 .contest-editor textarea {
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .two-columns {
   display: grid;
@@ -1454,13 +1501,13 @@ svg {
 .distribution-label {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--muted);
   margin-bottom: 9px;
 }
 .distribution-label b {
   font-family: Consolas, monospace;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 .distribution-label small {
@@ -1511,7 +1558,7 @@ svg {
   font-size: 16px;
 }
 .section-title p {
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .handle-form {
   display: flex;
@@ -1522,10 +1569,10 @@ svg {
 .handle-form label {
   flex: 1;
   margin: 0;
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .handle-form input {
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .handle-form button {
   white-space: nowrap;
@@ -1571,11 +1618,11 @@ svg {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .sync-status .mono {
   margin-left: auto;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 .status-dot {
@@ -1589,7 +1636,7 @@ svg {
   background: var(--danger-soft);
 }
 .sync-status p {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--muted);
   margin-top: 12px;
   overflow-wrap: anywhere;
@@ -1607,7 +1654,7 @@ svg {
   margin: 14px 0 20px;
 }
 .button-row button {
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .progress-indeterminate {
   height: 3px;
@@ -1646,15 +1693,15 @@ svg {
   padding-left: 22px;
 }
 .backup-actions h3 {
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .backup-actions p {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--muted);
   margin: 10px 0 18px;
 }
 .backup-actions button {
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .file-picker {
   position: relative;
@@ -1665,7 +1712,7 @@ svg {
   padding: 11px 15px;
   border: 1px solid var(--line);
   border-radius: 7px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   cursor: pointer;
 }
 .file-picker input {
@@ -1697,7 +1744,7 @@ svg {
 }
 .settings-note p,
 .settings-note li {
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 2;
   color: var(--muted);
 }
@@ -1707,7 +1754,7 @@ svg {
   margin: 27px 0;
 }
 .settings-note h3 {
-  font-size: 12px;
+  font-size: var(--text-sm);
   margin: 20px 0 10px;
   color: var(--muted);
 }
@@ -1899,7 +1946,7 @@ svg {
     font-size: 24px;
   }
   .page-head p {
-    font-size: 11px;
+    font-size: var(--text-xs);
   }
   .page-head > button {
     font-size: 10px;
@@ -1928,7 +1975,7 @@ svg {
     font-size: 17px;
   }
   .welcome-card p {
-    font-size: 11px;
+    font-size: var(--text-xs);
   }
   .section-head {
     padding: 21px 18px;
@@ -2049,7 +2096,7 @@ svg {
     gap: 20px;
   }
   .tabs button {
-    font-size: 11px;
+    font-size: var(--text-xs);
   }
   .modal {
     padding: 20px;
@@ -2117,7 +2164,7 @@ svg {
   margin: 8px 0 0;
 }
 .score-badge {
-  font-size: 11px;
+  font-size: var(--text-xs);
   padding: 2px 10px;
   border-radius: 999px;
   background: var(--surface-raised);
@@ -2160,7 +2207,7 @@ svg {
 }
 .score-secondary {
   margin-top: 18px;
-  font-size: 14px;
+  font-size: var(--text-base);
   color: var(--ink);
 }
 .score-secondary b {
@@ -2174,7 +2221,7 @@ svg {
   display: grid;
   gap: 10px;
   align-content: center;
-  font-size: 14px;
+  font-size: var(--text-base);
 }
 .score-parts {
   display: grid;
@@ -2207,7 +2254,7 @@ svg {
 }
 .score-part p,
 .score-part details {
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -2242,7 +2289,7 @@ svg {
   background: var(--surface-raised);
   padding: 7px 9px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .submission-timeline a.accepted {
   color: var(--ink);
@@ -2264,7 +2311,7 @@ svg {
   background: var(--surface-raised);
   margin: 12px 0;
   line-height: 1.7;
-  font-size: 14px;
+  font-size: var(--text-base);
 }
 .advice-card p {
   margin: 8px 0;
@@ -2273,7 +2320,7 @@ svg {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .manual-contest-notes {
   border-top: 1px solid var(--line);
@@ -2290,7 +2337,7 @@ svg {
   gap: 14px;
   margin: -5px 0 20px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .daily-columns {
   display: grid;
@@ -2366,7 +2413,7 @@ svg {
 }
 .daily-footnote {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
   margin: 17px 0;
 }
 .daily-footnote a {
@@ -2385,7 +2432,7 @@ svg {
   padding: 10px 13px;
   background: var(--paper);
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .training-summary strong {
   color: var(--green);
@@ -2432,7 +2479,7 @@ svg {
   gap: 3px 8px;
   border-bottom: 1px solid var(--line);
   padding: 8px 0;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 .mastery-row strong {
   color: var(--green);
@@ -2894,6 +2941,161 @@ details[open] > :not(summary) {
   margin-top: 16px;
   color: var(--ink);
 }
+/* 计划工作台的「未来计划」合并卡：AI 次日调整与长期计划共用一套分节排版。 */
+.plan-future {
+  padding: var(--space-5);
+  display: grid;
+  gap: 0;
+}
+.plan-future-head {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.plan-future-head h2 {
+  margin: 8px 0 6px;
+  font-size: 20px;
+}
+.plan-future-head p {
+  margin: 0;
+}
+.plan-section {
+  padding: 22px 0 0;
+  margin-top: 22px;
+  border-top: 1px dashed var(--line);
+}
+.plan-future > .plan-section:first-of-type {
+  border-top: 0;
+  margin-top: 20px;
+  padding-top: 0;
+}
+.plan-section-head {
+  margin: 0 0 6px;
+}
+.plan-section-head h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+.plan-section-head p {
+  margin: 0;
+}
+.plan-switch {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+  margin: 0;
+}
+.plan-switch input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin: 0;
+}
+.plan-fields {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin: 0 0 16px;
+}
+.plan-ai-preview {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--canvas) 55%, transparent);
+  padding: 14px 18px;
+  margin: 0 0 16px;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+.plan-ai-preview h4 {
+  margin: 0;
+  font-size: var(--text-base);
+}
+.plan-ai-preview p {
+  margin: 0;
+}
+.plan-ai-history {
+  margin-top: 16px;
+}
+.plan-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.plan-history-row:last-child {
+  border-bottom: 0;
+}
+.plan-history-main {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.plan-history-main p {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+/* 嵌入态：ProgramPanel 去掉独立卡外壳，字段进统一栅格。 */
+.plan-future .program-embed {
+  display: grid;
+  gap: 14px;
+}
+.plan-future .program-wizard {
+  max-width: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 16px 24px;
+  margin-top: 16px;
+}
+.plan-future .program-wizard > .program-field:has(input[type='range']),
+.plan-future .program-wizard > .program-analysis,
+.plan-future .program-wizard > .button,
+.plan-future .program-wizard > .program-panel-notes {
+  grid-column: 1 / -1;
+}
+.plan-future .program-label {
+  font-size: 13px;
+  color: var(--muted);
+}
+.plan-future .program-panel-notes {
+  margin: 0;
+}
+.plan-future .program-closed-note {
+  margin: 12px 0 10px;
+}
+.plan-future .program-timeline-wrap {
+  margin-top: 18px;
+}
+.plan-future .program-timeline-wrap > summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 10px 0;
+}
+.plan-future .program-timeline-wrap[open] > summary {
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 12px;
+}
+/* 复盘笔记页就近展示的相关模板条（联动：复盘 ↔ 模板库）。 */
+.related-templates {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--accent-soft);
+  padding: 10px 14px;
+  margin-bottom: 14px;
+}
 @media (max-width: 700px) {
   .health-grid {
     grid-template-columns: 1fr;
@@ -3001,13 +3203,13 @@ details[open] > :not(summary) {
   border: 0;
 }
 .daily-tools .weekly-goal h2 {
-  font-size: 14px;
+  font-size: var(--text-base);
 }
 .daily-tools .weekly-goal .eyebrow {
   display: none;
 }
 .daily-tools .weekly-goal p {
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 1.45;
 }
 .daily-tools .training-sync {
@@ -3028,7 +3230,7 @@ details[open] > :not(summary) {
   padding: 14px 17px;
 }
 .daily-panel .section-head p {
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 .daily-task {
   padding: 8px 16px;
@@ -3068,7 +3270,7 @@ details[open] > :not(summary) {
   width: fit-content;
   padding: 8px 22px;
   color: var(--green);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 650;
   cursor: pointer;
 }
@@ -3203,7 +3405,7 @@ details[open] > :not(summary) {
 }
 .statistics-ai-actions {
   display: inline-block;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--green);
 }
 .statistics-ai-actions summary {
@@ -3254,6 +3456,16 @@ details[open] > :not(summary) {
 }
 .statistics-mastery {
   order: 3;
+  padding: 22px 25px;
+}
+.statistics-mastery h2 {
+  margin: 0 0 8px;
+}
+.statistics-mastery p {
+  margin: 0 0 12px;
+}
+.statistics-mastery .button-row {
+  margin: 0;
 }
 .statistics-weekly {
   order: 4;
@@ -3374,7 +3586,7 @@ details[open] > :not(summary) {
   }
   .sidebar nav a > span {
     white-space: nowrap;
-    font-size: 11px;
+    font-size: var(--text-xs);
   }
   .sidebar nav {
     display: grid;
@@ -3429,7 +3641,7 @@ details[open] > :not(summary) {
   }
   .content-switcher button {
     padding-inline: 10px;
-    font-size: 11px;
+    font-size: var(--text-xs);
   }
   .daily-panel .section-head {
     padding: 13px;
@@ -3483,7 +3695,7 @@ details[open] > :not(summary) {
     display: none;
   }
   .statistics-source label {
-    font-size: 11px;
+    font-size: var(--text-xs);
     gap: 6px;
   }
   .statistics-source select {
@@ -3498,7 +3710,7 @@ details[open] > :not(summary) {
   .mastery-display-switch button {
     min-height: 36px;
     padding: 6px 12px;
-    font-size: 12px;
+    font-size: var(--text-sm);
   }
   .mastery-display-switch button[aria-pressed='true'] {
     background: var(--accent-soft);
@@ -3528,14 +3740,14 @@ details[open] > :not(summary) {
   .statistics-content .button-row {
     gap: 8px;
     padding-inline: 14px;
-    font-size: 11px;
+    font-size: var(--text-xs);
   }
   .statistics-content .mastery-caption {
     padding: 4px 14px 10px;
   }
   .statistics-summary {
     gap: 5px;
-    font-size: 11px;
+    font-size: var(--text-xs);
   }
   .statistics-summary > span {
     padding: 6px 8px;
@@ -3765,7 +3977,7 @@ h2[tabindex='-1']:focus {
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: var(--space-5);
   background: var(--modal-backdrop, #0c152b88);
   overflow: auto;
 }
@@ -3796,7 +4008,7 @@ h2[tabindex='-1']:focus {
 
 .goal-scene__identity {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 .goal-scene__mark {
@@ -3815,7 +4027,7 @@ h2[tabindex='-1']:focus {
 }
 
 .goal-scene__body {
-  padding: 24px;
+  padding: var(--space-5);
 }
 
 .goal-scene__intro h1 {
@@ -3872,7 +4084,7 @@ h2[tabindex='-1']:focus {
 
 .goal-scene__word-number {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 .goal-scene__word strong {
@@ -3910,7 +4122,7 @@ h2[tabindex='-1']:focus {
   padding: 14px 24px;
   border-top: 1px solid var(--line);
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 .goal-scene-enter-active,
@@ -3925,7 +4137,7 @@ h2[tabindex='-1']:focus {
 
 @media (max-width: 500px) {
   .goal-backdrop {
-    padding: 12px;
+    padding: var(--space-3);
   }
   .goal-scene {
     max-height: calc(100dvh - 24px);
@@ -3942,14 +4154,14 @@ h2[tabindex='-1']:focus {
     gap: 6px;
   }
   .goal-scene__word strong {
-    font-size: 14px;
+    font-size: var(--text-base);
   }
   .goal-scene__intro h1 {
     font-size: 25px;
   }
   .goal-scene__modes button {
     padding: 8px;
-    font-size: 12px;
+    font-size: var(--text-sm);
   }
 }
 
@@ -4176,7 +4388,7 @@ h2[tabindex='-1']:focus {
 }
 .program-role {
   flex: none;
-  font-size: 11px;
+  font-size: var(--text-xs);
   padding: 1px 6px;
   border-radius: 999px;
   border: 1px solid var(--line);
@@ -4249,6 +4461,39 @@ h2[tabindex='-1']:focus {
 .settings-update-progress span {
   background: var(--highlight);
 }
+/* 月度报告：panel 内大量裸 <p>/<h3>/findings 曾直接贴边——按全站惯例给内容元素
+   统一水平内边距（section-head/metrics 自带），findings 区块卡片化。 */
+.monthly-report > p,
+.monthly-report > h3,
+.monthly-report > div:not(.monthly-metrics):not(.section-head) {
+  padding-left: 25px;
+  padding-right: 25px;
+}
+.monthly-report > .monthly-metrics {
+  gap: 12px;
+}
+.monthly-report h3 {
+  margin: 6px 0 0;
+}
+.monthly-report h4 {
+  margin: 10px 0 8px;
+}
+.monthly-report .monthly-finding {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin: 0 0 10px;
+}
+.monthly-report .monthly-finding strong {
+  display: block;
+  margin-bottom: 4px;
+}
+.monthly-report .monthly-finding details {
+  margin-top: 6px;
+}
+.monthly-report .monthly-finding details div {
+  padding: 4px 0 0 14px;
+}
 /* 全局 label 是纵向 flex（文字在输入框上方）；复选框行需要强制横向。 */
 .program-wizard .program-field label.program-check {
   display: flex;
@@ -4276,4 +4521,329 @@ h2[tabindex='-1']:focus {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+/* 知识中心技能树：牛客式章节卡交错排列 + 章间连线 + 通关率进度条。 */
+.skill-tree-intro {
+  margin: 0 auto 14px;
+  max-width: 900px;
+}
+.skill-tree-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.skill-tree-lines path {
+  stroke: color-mix(in srgb, var(--highlight) 60%, var(--ink));
+  stroke-width: 2;
+  fill: none;
+  opacity: 0.75;
+}
+.skill-tree-lines path.locked {
+  stroke: color-mix(in srgb, var(--muted) 62%, transparent);
+  stroke-dasharray: 6 5;
+  opacity: 0.9;
+}
+.skill-tree-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 22px 24px;
+  max-width: 1200px;
+  margin: 0 auto 14px;
+}
+.skill-tree-stats {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.skill-stat {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.skill-stat strong {
+  font-size: 20px;
+}
+.skill-stat span {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.skill-tree-flow {
+  position: relative;
+  display: grid;
+  gap: 40px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding-bottom: 20px;
+}
+.skill-level-row {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.skill-level-label {
+  display: grid;
+  gap: 2px;
+  padding-top: 12px;
+  position: sticky;
+  left: 0;
+}
+.skill-level-name {
+  font-weight: 700;
+  font-size: var(--text-base);
+}
+.skill-level-cards {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.skill-node-card {
+  position: relative;
+  z-index: 1;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  padding: 12px 16px;
+  width: 250px;
+  display: grid;
+  gap: 8px;
+  transition: opacity 300ms var(--motion-out), border-color 200ms;
+}
+.skill-node-card.verified {
+  border-color: color-mix(in srgb, #12a594 45%, var(--line));
+}
+.skill-node-card.locked {
+  opacity: 0.68;
+  border-style: dashed;
+}
+.skill-node-card.recommended {
+  border-color: var(--highlight);
+  box-shadow: 0 0 0 1px var(--highlight) inset;
+}
+.skill-node-card.expanded {
+  width: 100%;
+}
+.skill-node-card.highlighted {
+  border-color: var(--highlight);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--highlight) 35%, transparent);
+}
+.skill-node-main {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+.skill-node-main:focus-visible {
+  outline: 2px solid var(--highlight);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.skill-node-main strong {
+  font-size: 15px;
+}
+.skill-node-badges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.skill-lock-icon {
+  color: var(--muted);
+}
+.skill-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.skill-target-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.skill-node-rel {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.skill-rel-chip {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  padding: 1px 9px;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.skill-rel-chip.missing {
+  border-style: dashed;
+  color: var(--muted);
+}
+.skill-rel-chip:hover {
+  border-color: var(--highlight);
+  color: var(--ink);
+}
+.skill-node-bar {
+  height: 4px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--line) 55%, transparent);
+}
+.skill-node-bar span {
+  display: block;
+  height: 100%;
+  background: var(--highlight);
+  transform-origin: left center;
+}
+.skill-node-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.skill-node-detail {
+  border-top: 1px dashed var(--line);
+  padding-top: 10px;
+  display: grid;
+  gap: 8px;
+}
+.skill-node-reason {
+  margin: 0;
+  color: var(--muted);
+}
+.skill-node-detail dl {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+.skill-node-detail dt {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.skill-node-detail dd {
+  margin: 0;
+  font-weight: 600;
+}
+.skill-node-links {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+/* 知识点难度五档：data-level 属性驱动 --diff 变量，徽章/圆点/图例共用。 */
+[data-level='1'] {
+  --diff: var(--diff-1);
+}
+[data-level='2'] {
+  --diff: var(--diff-2);
+}
+[data-level='3'] {
+  --diff: var(--diff-3);
+}
+[data-level='4'] {
+  --diff: var(--diff-4);
+}
+[data-level='5'] {
+  --diff: var(--diff-5);
+}
+.diff-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--diff, var(--muted));
+  flex: none;
+}
+.skill-node-diff {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--diff, var(--muted));
+  border: 1px solid color-mix(in srgb, var(--diff, var(--muted)) 40%, var(--line));
+  border-radius: 999px;
+  padding: 0 7px;
+}
+.skill-legend {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  width: 100%;
+  border-top: 1px dashed var(--line);
+  padding-top: 10px;
+}
+.skill-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--diff, var(--muted));
+}
+.skill-legend span small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.skill-node-templates {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+@media (max-width: 900px) {
+  .skill-tree-flow {
+    gap: 18px;
+  }
+  .skill-tree-lines {
+    display: none;
+  }
+  .skill-level-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .skill-level-label {
+    padding-top: 0;
+  }
+  .skill-node-detail dl {
+    flex-direction: column;
+    gap: 6px;
+  }
+}
+/* 备份提醒：裸 <p>/<div> 此前直接贴 panel 边缘。 */
+.backup-reminder {
+  padding: 18px 24px;
+}
+.backup-reminder p {
+  margin: 0 0 10px;
+}
+.backup-reminder .button-row {
+  margin: 0;
+}
+/* 连战战报：panel 与内部标题此前无任何内边距，文字直接贴边。 */
+.battle-panel {
+  padding: 22px 25px;
+}
+.battle-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin: 0 0 10px;
+}
+.battle-heading h2 {
+  margin: 0;
 }

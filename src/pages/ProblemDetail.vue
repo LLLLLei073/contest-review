@@ -15,10 +15,10 @@ import {
 import type { AiReviewRecord } from '../../shared/ai-review';
 import Markdown from '../components/Markdown.vue';
 import ReviewEditor from '../components/review/ReviewEditor.vue';
-import GuidedReview from '../components/review/GuidedReview.vue';
 import ReviewProgress from '../components/review/ReviewProgress.vue';
 import EvidenceTimeline from '../components/review/EvidenceTimeline.vue';
 import { learningEvidence } from '../../shared/learning-evidence';
+import { knowledgeFor } from '../../shared/knowledge';
 import { useLearningState } from '../learningState';
 import { useSection } from '../sections';
 import LearningProblem from '../components/LearningProblem.vue';
@@ -27,17 +27,27 @@ const { confirmDialog } = useConfirm();
 const route = useRoute(),
   key = String(route.params.key);
 const tab = useSection(
-  ['notes', 'submissions', 'attempts', 'assistant', 'evidence', 'guided'] as const,
+  ['notes', 'submissions', 'attempts', 'assistant', 'evidence'] as const,
   'notes',
 );
 const evidenceState = useLearningState();
 watch(
   tab,
   (value) => {
-    if (value === 'evidence') void evidenceState.load();
+    // 复盘笔记页就近展示相关模板，学习证据页展示工具记录——两者共用学习状态。
+    if (value === 'evidence' || value === 'notes') void evidenceState.load();
   },
   { immediate: true },
 );
+// 与本题知识点相关的已入库模板：复盘时就近参考自己的写法，不必跳去知识中心。
+const reviewTemplates = computed(() => {
+  const tags = data.value?.problem.tags ?? [];
+  const skills = tags.length ? knowledgeFor(tags) : [];
+  if (!skills.length) return [];
+  return (evidenceState.state.value?.templates ?? [])
+    .filter((t) => t.confirmed && t.knowledgeIds.some((id) => skills.includes(id)))
+    .slice(0, 3);
+});
 const tool = useSection(['code', 'hints', 'stress', 'experience', 'transfer'] as const, 'code', 'tool');
 const showSharedCode = ref(false);
 const evaluationCard = ref<HTMLElement | null>(null);
@@ -342,7 +352,6 @@ onBeforeRouteUpdate((to) => {
               { id: 'attempts', label: '重做历史' },
               { id: 'assistant', label: '解题助手' },
               { id: 'evidence', label: '学习证据' },
-              { id: 'guided', label: '引导复盘' },
             ]"
             :key="t.id"
             :class="{ active: tab === t.id }"
@@ -353,17 +362,25 @@ onBeforeRouteUpdate((to) => {
           </button>
         </div>
         <div>
-          <GuidedReview
-            v-if="tab === 'guided'"
-            :context="{ kind: 'problem', problemKey: key }"
-            @skip="tab = 'assistant'"
-            @updated="!dirty && load()"
-          />
+          <RouterLink class="small-button guided-entry" :to="{ path: '/companion', query: { problemKey: key } }"
+            >引导复盘：到星澪伙伴开启 →</RouterLink
+          >
           <EvidenceTimeline v-if="tab === 'evidence'" :events="evidence" />
           <p v-if="tab === 'evidence' && evidenceState.error.value" role="alert" class="alert">
             学习工具记录暂时无法读取：{{ evidenceState.error.value
             }}<button @click="evidenceState.load">重试</button>
           </p>
+          <div v-if="tab === 'notes' && reviewTemplates.length" class="related-templates" aria-label="相关模板">
+            <span class="small subtle">你的相关模板：</span>
+            <RouterLink
+              v-for="t in reviewTemplates"
+              :key="t.id"
+              class="text-link"
+              :to="{ path: '/knowledge', query: { view: 'library', card: t.knowledgeIds[0] } }"
+              >{{ t.title }}</RouterLink
+            >
+            <RouterLink class="text-link" :to="{ path: '/knowledge' }">模板库 →</RouterLink>
+          </div>
           <ReviewEditor
             v-show="tab === 'notes'"
             v-model="draft"

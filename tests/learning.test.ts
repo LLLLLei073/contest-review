@@ -124,13 +124,119 @@ test('RAG rejects fabricated citations, handles no matches, and personal data is
       }),
     })),
   );
-  const answer = (await noMatch.ask({ question: 'zxqv-no-match' })) as Extract<
+  const answer = (await noMatch.ask({ question: 'zxqvqq vvqqq' })) as Extract<
     LearningRecord,
     { kind: 'answer' }
   >;
   assert.equal(answer.citations.length, 0);
   assert.match(answer.answer, /未检索/);
   s.close();
+});
+test('user templates: draft stays private, confirmed enters search and agent documents, delete works', async () => {
+  const { s, l } = setup(() => ({
+    verdict: 'approved',
+    explanation: '审核通过：模板实现与所关联知识点一致，可直接复用。',
+    problems: [],
+    suggestions: [],
+  }));
+  // 未确认草稿：state 可见（自己编辑用），但不可检索；保存草稿不调用 AI。
+  const draft = (await l.saveTemplate({
+    title: '并查集路径压缩模板',
+    language: 'cpp',
+    content: '```cpp\nint find(int x){ return f[x]==x?x:f[x]=find(f[x]); }\n```',
+    knowledgeIds: ['dsu'],
+    confirmed: false,
+  })) as Extract<LearningRecord, { kind: 'template' }>;
+  assert.ok(l.state().templates.some((t) => t.id === draft.id));
+  assert.ok(!l.search('路径压缩').some((c) => c.id === 'template:' + draft.id));
+  // 申请入库：AI 审核通过后进入检索文档，检索结果带深链。
+  const confirmed = (await l.saveTemplate({
+    id: draft.id,
+    title: '并查集路径压缩模板',
+    language: 'cpp',
+    content: '```cpp\nint find(int x){ return f[x]==x?x:f[x]=find(f[x]); }\n```',
+    knowledgeIds: ['dsu'],
+    confirmed: true,
+  })) as Extract<LearningRecord, { kind: 'template' }>;
+  assert.equal(confirmed.confirmed, true);
+  assert.equal(confirmed.reviewStatus, 'approved');
+  assert.ok(confirmed.reviewNote.length, '审核意见应随记录保存');
+  const hit = l.search('并查集路径压缩').find((c) => c.id === 'template:' + draft.id);
+  assert.ok(hit, '审核通过后的模板应能被检索');
+  assert.ok(hit.url.includes('template=' + draft.id));
+  // 未知知识点拒绝保存；账号隔离：bob 看不到 alice 的模板。
+  await assert.rejects(
+    l.saveTemplate({ title: 'x', content: 'y', knowledgeIds: ['no-such-card'], confirmed: true }),
+    /知识点不存在/,
+  );
+  s.activate('bob');
+  assert.ok(!l.state().templates.some((t) => t.id === draft.id));
+  s.activate('alice');
+  // 删除走通用 delete 记录通道。
+  await l.deleteRecord({ id: draft.id });
+  assert.ok(!l.state().templates.some((t) => t.id === draft.id));
+  assert.ok(!l.search('并查集路径压缩').some((c) => c.id === 'template:' + draft.id));
+  s.close();
+});
+test('template review: rejections keep the draft, record guidance, and stay out of retrieval until fixed', async () => {
+  let reject = true;
+  const { s, l } = setup((data) =>
+    (data as { task?: string }).task === 'template-review'
+      ? reject
+        ? {
+            verdict: 'rejected',
+            explanation: '审核未通过：模板缺少并查集核心逻辑。',
+            problems: ['find 未实现路径压缩，退化为 O(n)。'],
+            suggestions: ['把 find 改为递归路径压缩，并用一次合并验证。'],
+          }
+        : {
+            verdict: 'approved',
+            explanation: '审核通过：路径压缩实现正确。',
+            problems: [],
+            suggestions: [],
+          }
+      : ({ content: '检查边界' }),
+  );
+  const rejected = (await l.saveTemplate({
+    title: '并查集模板',
+    content: '```cpp\nint find(int x){ return f[x]; }\n```',
+    knowledgeIds: ['dsu'],
+    confirmed: true,
+  })) as Extract<LearningRecord, { kind: 'template' }>;
+  // 驳回：保留为草稿，审核说明与修改建议随记录保存，不进入检索。
+  assert.equal(rejected.confirmed, false);
+  assert.equal(rejected.reviewStatus, 'rejected');
+  assert.match(rejected.reviewNote, /缺少并查集核心逻辑/);
+  assert.deepEqual(rejected.reviewProblems, ['find 未实现路径压缩，退化为 O(n)。']);
+  assert.ok(rejected.reviewSuggestions.length);
+  assert.ok(!l.search('并查集模板').some((c) => c.id === 'template:' + rejected.id));
+  // 按建议修改后重新申请：审核通过入库。
+  reject = false;
+  const approved = (await l.saveTemplate({
+    id: rejected.id,
+    title: '并查集模板',
+    content: '```cpp\nint find(int x){ return f[x]==x?x:f[x]=find(f[x]); }\n```',
+    knowledgeIds: ['dsu'],
+    confirmed: true,
+  })) as Extract<LearningRecord, { kind: 'template' }>;
+  assert.equal(approved.confirmed, true);
+  assert.equal(approved.reviewStatus, 'approved');
+  assert.ok(l.search('并查集模板').some((c) => c.id === 'template:' + approved.id));
+  s.close();
+});
+test('template review without configured AI refuses admission but keeps the draft', async () => {
+  const plain = new Store(':memory:');
+  plain.activate('alice');
+  const noAi = new LearningService(plain);
+  await assert.rejects(
+    noAi.saveTemplate({ title: '矩阵快速幂模板', content: '矩阵power', knowledgeIds: ['matrices'], confirmed: true }),
+    /请先在设置中配置 AI 服务/,
+  );
+  const kept = noAi.state().templates.find((t) => t.title === '矩阵快速幂模板');
+  assert.ok(kept, '申请失败后草稿应已保留');
+  assert.equal(kept!.confirmed, false);
+  assert.equal(kept!.reviewStatus, 'none');
+  plain.close();
 });
 test('graph derives curated prerequisite edges, source relations and confirmed personal cards', async () => {
   const { s, l, key } = setup();

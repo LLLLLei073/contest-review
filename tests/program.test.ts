@@ -551,6 +551,33 @@ test('today lane reports programDay for special phases', () => {
   s.close();
 });
 
+test('abandon clears the legacy draft-key row so the preview really disappears', () => {
+  const s = new Store(':memory:');
+  s.activate('alice');
+  const catalog = Array.from({ length: 120 }, (_, i) => ({
+    contestId: 3600 + i,
+    index: 'A',
+    name: 'P' + i,
+    rating: 800 + (i % 15) * 100,
+    tags: ['dp'],
+  }));
+  s.enrich('alice', [], [], catalog);
+  const service = new ProgramService(s);
+  const state = service.generate({ duration: 7, dailyCount: 8, focus: ['动态规划'] });
+  const draft = state.draft!;
+  // 模拟旧版残留：同一记录在 'draft' 字面量 key 下再存一份（status 仍为 draft）。
+  s.externalPut(programNamespace('alice', ''), 'draft', draft);
+  const abandoned = service.abandon({ id: draft.id });
+  assert.equal(abandoned.draft, null, 'abandon must clear every draft row');
+  assert.throws(() => service.confirm({ id: draft.id }), /不存在或已失效/);
+  // 放弃后重新生成：新 seed 换一批平局题（不同 key 序列）。
+  const regenerated = service.generate({ duration: 7, dailyCount: 8, focus: ['动态规划'] });
+  const oldKeys = draft.days.flatMap((d) => d.problems.map((p) => p.key)).join('|');
+  const newKeys = regenerated.draft!.days.flatMap((d) => d.problems.map((p) => p.key)).join('|');
+  assert.notEqual(newKeys, oldKeys, 'regeneration with a fresh seed must reshuffle picks');
+  s.close();
+});
+
 test('includeAtcoder adds one warmup problem from the kenkoooo catalog', () => {
   const s = new Store(':memory:');
   s.activate('alice');

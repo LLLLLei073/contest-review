@@ -103,7 +103,7 @@ onMounted(() => load().catch((e) => (error.value = e.message)));
     <div class="learning-controls">
       <RouterLink to="/knowledge">知识与经验库</RouterLink
       ><RouterLink to="/statistics?view=diagnosis">学情诊断</RouterLink
-      ><RouterLink to="/?view=training">次日计划</RouterLink>
+      ><RouterLink to="/?view=plan">计划工作台</RouterLink>
     </div>
     <section v-show="tool === 'experience'" class="learning-stack">
       <h2>沉淀个人经验</h2>

@@ -156,9 +156,42 @@ async function syncLuogu() {
     busy.value = false;
   }
 }
+const xcpcSyncing = ref(false),
+  xcpcSyncError = ref(''),
+  xcpcHealth = ref<{ lastAttempt?: string; lastSuccess?: string } | null>(null);
+async function syncXcpc() {
+  if (!settings.value.xcpcPlayer?.key || xcpcSyncing.value) return;
+  xcpcSyncing.value = true;
+  xcpcSyncError.value = '';
+  try {
+    await api('/xcpc/sync', {});
+    notify('XCPC 比赛资料已更新');
+  } catch (e) {
+    xcpcSyncError.value = (e as Error).message;
+    notify(xcpcSyncError.value);
+  } finally {
+    xcpcSyncing.value = false;
+    await loadHealth();
+  }
+}
+async function loadHealth() {
+  try {
+    const health = await api<{
+      accounts?: { id: string; xcpc?: { lastAttempt?: string; lastSuccess?: string } | null }[];
+    }>('/training/health');
+    xcpcHealth.value =
+      health.accounts?.find((a) => a.id === 'xcpc')?.xcpc ?? null;
+  } catch {
+    /* 状态展示失败不影响同步 */
+  }
+}
 onMounted(() => {
   void loadLuogu().catch((e) => (luoguError.value = (e as Error).message));
   void loadAtcoder().catch((e) => (error.value = (e as Error).message));
+  void loadHealth();
+  // PlatformHealthPanel 的「更新比赛资料」链接落在这里。
+  if (new URLSearchParams(window.location.search).get('platform') === 'xcpc')
+    settingsSection.value = 'sync';
   atcoderTimer = setInterval(() => {
     if (atcoderJob.value?.status === 'running') void loadAtcoder();
     if (luoguJob.value?.status === 'running') void loadLuogu();
@@ -683,6 +716,38 @@ async function sync(mode = 'incremental', resume = false) {
           <p class="small subtle">
             请求间隔至少一秒。来源可能延迟或中断；失败时保留已导入数据，离线仍可复盘。
           </p>
+        </section>
+        <section v-show="settingsSection === 'sync'" id="xcpc-sync" class="panel settings-card">
+          <h2>XCPC 比赛资料</h2>
+          <p>从公开榜单刷新当前选手的比赛历史与 Rating（绑定后不会自动更新，可在此手动同步）。</p>
+          <p v-if="!settings.xcpcPlayer?.key">
+            请先到<RouterLink to="/settings?view=accounts&platform=xcpc">账号连接 · XCPC</RouterLink
+            >搜索并绑定选手。
+          </p>
+          <template v-else>
+            <p role="status">
+              当前选手：{{ settings.xcpcPlayer.name }}
+              <span v-if="xcpcHealth" class="small subtle">
+                · 上次尝试 {{ xcpcHealth.lastAttempt ? fullDate(xcpcHealth.lastAttempt) : '—' }}<template v-if="xcpcHealth.lastSuccess"
+                  >· 上次成功 {{ fullDate(xcpcHealth.lastSuccess) }}</template
+              ></span
+              >
+            </p>
+            <p v-if="xcpcSyncError" role="alert" class="alert error">{{ xcpcSyncError }}</p>
+            <div class="button-row">
+              <button class="primary" :disabled="xcpcSyncing" @click="syncXcpc">
+                <RefreshCw :size="15" :class="{ spin: xcpcSyncing }" />{{ xcpcSyncing ? '正在同步…' : '立即更新比赛资料' }}
+              </button>
+              <a
+                class="small-button"
+                href="https://github.com/AAAArcana/xcpcrating/releases"
+                target="_blank"
+                rel="noreferrer"
+                >查看榜单来源</a
+              >
+            </div>
+            <p class="small subtle">来源为静态公开榜单，只在点击时拉取；失败保留已有资料，可重试。</p>
+          </template>
         </section>
         <DataHealth v-if="settingsSection === 'sync'" />
         <div v-show="settingsSection === 'backup'"><BackupPanel /></div>

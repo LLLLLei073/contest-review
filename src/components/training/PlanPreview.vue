@@ -7,7 +7,7 @@ const before = computed(() => [
   ...(props.decision.before?.review.map((p) => p.key) ?? []),
   ...(props.decision.before?.newKeys ?? []),
 ]);
-const after = computed(() => props.decision.result.selected.map((c) => c.key));
+const after = computed(() => props.decision.after.newKeys);
 const alternatives = computed(() =>
   props.decision.candidates.filter((c) => !after.value.includes(c.key)).slice(0, 5),
 );
@@ -33,6 +33,14 @@ const status = { preview: '待确认', applied: '已采纳', reverted: '已撤�
       {{ conflict }}。调整预算或预约后重新预览。
     </div>
     <p v-for="warning in decision.warnings" :key="warning" class="subtle">{{ warning }}</p>
+    <ul v-if="decision.programKeys.length" class="planned-tasks" aria-label="长期计划固定题">
+      <li v-for="key in decision.programKeys" :key="key">
+        <div>
+          <span class="badge">长期计划</span><strong>{{ key }}</strong>
+        </div>
+        <p>{{ decision.after.newReasons?.[key] ?? '长期计划安排' }}</p>
+      </li>
+    </ul>
     <ol class="planned-tasks">
       <li v-for="task in decision.result.selected" :key="task.key">
         <div>

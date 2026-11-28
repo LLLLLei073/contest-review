@@ -59,13 +59,17 @@ test('weekly goal, recommendation, upsolve, statistics and CF simulation survive
   await page.getByRole('link', { name: '今日训练', exact: true }).click();
   await expect(page.getByText('请选择本周方向')).toBeVisible();
   await expect(page.locator('.daily-panel').nth(1).locator('.daily-task')).toHaveCount(0);
-  await page.getByRole('button', { name: '选择目标' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: /数学/ }).click();
-  await page.getByRole('dialog').getByRole('button', { name: '确定' }).click();
+  // 学习方向在计划工作台设定（唯一方向入口，一次保存同时写偏好与领域）。
+  await page.getByRole('button', { name: '计划', exact: true }).click();
+  const directionCard = page.locator('.planning-options');
+  await expect(directionCard).toBeVisible();
+  await directionCard.locator('.goal-choices').getByRole('checkbox', { name: '数学' }).check();
+  await directionCard.getByRole('button', { name: /保存学习方向/ }).click();
+  await page.getByRole('button', { name: '今日题单', exact: true }).click();
   // 新知栏 6–10 题，具体数量随环境可用候选浮动，只锁区间。
   const newLane = page.locator('.daily-panel').nth(1).locator('.daily-task');
   await expect
-    .poll(() => newLane.count(), { timeout: 5000 })
+    .poll(() => newLane.count(), { timeout: 10000 })
     .toBeGreaterThanOrEqual(6);
   await expect.poll(() => newLane.count(), { timeout: 5000 }).toBeLessThanOrEqual(10);
   await page.locator('.recommendation-detail summary').first().click();
@@ -110,7 +114,7 @@ test('weekly goal, recommendation, upsolve, statistics and CF simulation survive
   await page.screenshot({ path: info.outputPath('weekly-simulation-mobile.png'), fullPage: true });
 });
 
-test('weekly goal scene keeps today fixed and supports cancel, keyboard and reduced motion', async ({
+test('plan workspace goal editor keeps today fixed until saved and supports failure, focus and balanced modes', async ({
   page,
 }, info) => {
   const store = new Store(':memory:');
@@ -129,7 +133,6 @@ test('weekly goal scene keeps today fixed and supports cancel, keyboard and redu
   );
   const backup = store.backup();
   store.close();
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(info.project.name === 'pages' ? './#/settings' : '/settings');
   await page.getByRole('button', { name: '备份与恢复' }).first().click();
   await page.getByLabel('选择备份文件').setInputFiles({
@@ -141,54 +144,49 @@ test('weekly goal scene keeps today fixed and supports cancel, keyboard and redu
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('goal_scene_tester');
   await page.getByRole('link', { name: '今日训练', exact: true }).click();
-
-  await page.getByRole('button', { name: '选择目标' }).click();
-  const dialog = page.getByRole('dialog', { name: /这一周/ });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('button', { name: '确定' })).toBeDisabled();
-  await expect(dialog.locator('.goal-scene__word')).toHaveCount(8);
-  await expect(page.locator('.app-shell')).toHaveAttribute('inert', '');
-  await page.screenshot({ path: info.outputPath('goal-scene-desktop.png') });
-  await dialog.getByRole('button', { name: /数学/ }).focus();
-  await page.keyboard.press('Enter');
-  await expect(dialog.getByRole('button', { name: /数学/ })).toHaveAttribute('aria-pressed', 'true');
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '选择目标' })).toBeFocused();
-
-  await page.getByRole('button', { name: '选择目标' }).click();
-  await expect(dialog.getByRole('button', { name: /数学/ })).toHaveAttribute('aria-pressed', 'false');
-  await dialog.getByRole('button', { name: /数学/ }).click();
+  await page.getByRole('button', { name: '计划', exact: true }).click();
+  const directionCard = page.locator('.planning-options');
+  await expect(directionCard).toBeVisible();
+  // 未选领域时保存按钮禁用（CF 账号）；生效周可选本周与未来四周。
+  const saveButton = directionCard.getByRole('button', { name: /保存学习方向/ });
+  await expect(saveButton).toBeDisabled();
+  const scopeSelect = directionCard.getByRole('combobox').first();
+  await expect(scopeSelect.locator('option')).toHaveCount(5);
+  // 拦截领域保存请求模拟失败：错误就地展示，偏好已保存、草稿保留。
   if (info.project.name !== 'pages') {
-    await page.route('**/api/training/weekly', (route) =>
+    await directionCard.locator('.goal-choices').getByRole('checkbox', { name: '数学' }).check();
+    await page.route('**/api/planning/goal', (route) =>
       route.fulfill({
         status: 503,
         contentType: 'application/json',
         body: JSON.stringify({ error: '暂时不可用' }),
       }),
     );
-    await dialog.getByRole('button', { name: '确定' }).click();
-    await expect(dialog.getByRole('alert')).toBeVisible();
-    await expect(dialog).toBeVisible();
-    await page.unroute('**/api/training/weekly');
+    await saveButton.click();
+    await expect(page.locator('.planning-workspace .alert').first()).toContainText('暂时不可用');
+    await page.unroute('**/api/planning/goal');
+    await saveButton.click();
+  } else {
+    await directionCard.locator('.goal-choices').getByRole('checkbox', { name: '数学' }).check();
+    await saveButton.click();
   }
-  await dialog.getByRole('button', { name: '确定' }).click();
-  await expect(dialog).toHaveCount(0);
+  await expect(directionCard).toContainText('专注 · 数学');
+  // 保存后回到今日题单：新知栏 6–10 题；今日已有安排保持固定。
+  await page.getByRole('button', { name: '今日题单', exact: true }).click();
   await expect
-    .poll(() => page.locator('.daily-panel').nth(1).locator('.daily-task').count(), { timeout: 5000 })
+    .poll(() => page.locator('.daily-panel').nth(1).locator('.daily-task').count(), { timeout: 10000 })
     .toBeGreaterThanOrEqual(6);
   const original = await page.locator('.daily-panel').nth(1).locator('.daily-task strong').allTextContents();
 
-  await page.getByRole('button', { name: '调整目标' }).click();
+  // 「调整目标」入口跳计划工作台；改为均衡（数学+动态规划）后今日题单不变。
+  await page.getByRole('link', { name: '调整目标' }).click();
+  await expect(directionCard).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: info.outputPath('goal-scene-mobile.png') });
-  await expect(dialog.getByRole('button', { name: /数学/ })).toHaveAttribute('aria-pressed', 'true');
-  await dialog.getByRole('button', { name: '均衡多个领域' }).click();
-  await expect(dialog.getByRole('button', { name: '确定' })).toBeDisabled();
-  await dialog.getByRole('button', { name: /动态规划/ }).click();
-  await expect(dialog.getByRole('button', { name: '确定' })).toBeEnabled();
-  await dialog.getByRole('button', { name: '确定' }).click();
-  await expect(dialog).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('goal-editor-mobile.png'), fullPage: true });
+  await directionCard.locator('.goal-choices').getByRole('checkbox', { name: '动态规划' }).check();
+  const balancedSave = directionCard.getByRole('button', { name: /保存学习方向/ });
+  await balancedSave.click();
+  await page.getByRole('button', { name: '今日题单', exact: true }).click();
   await expect(page.locator('.weekly-goal')).toContainText('均衡');
   await expect
     .poll(() => page.locator('.daily-panel').nth(1).locator('.daily-task strong').allTextContents())

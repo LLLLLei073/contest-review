@@ -247,6 +247,8 @@ export interface SelectionOptions {
   role?: ProblemRole;
   /** 候选不足时逐级放宽难度窗口 ±100（长期计划保供给用）；每日路径默认严守推荐区间。 */
   relax?: boolean;
+  /** 扰动种子：拼入平局哈希，同日重新生成换一批平局题。 */
+  seed?: string;
 }
 export interface SelectionResult {
   picks: ProblemPick[];
@@ -283,7 +285,8 @@ export function selectProblems(
   const { date, band, focus, weak } = options;
   const count = Math.max(1, Math.min(10, Math.round(options.count)));
   const masteryScores = new Map(mastery.map((a) => [a.name, a.score]));
-  const hashOf = (key: string) => hash(`${date}:${key}`);
+  // seed 拼入平局哈希：同日重新生成（新 seed）自然换一批平局题；无 seed 时与旧行为一致。
+  const hashOf = (key: string) => hash(`${date}:${options.seed ?? ''}:${key}`);
   const pool = catalog
     .filter((p) => p.rating !== null && !blocked.has(p.key))
     .map((p) => ({ p, base: staticScore(p, masteryScores, focus, weak) }));

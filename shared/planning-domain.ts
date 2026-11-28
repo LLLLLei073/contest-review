@@ -131,6 +131,8 @@ export const planDecisionSchema = z.object({
     .optional(),
   before: dailyPlanSchema.nullable(),
   after: dailyPlanSchema,
+  /** 当日长期计划固定题（含补做）：预览中不可换题，采用时原样写入保存计划。 */
+  programKeys: z.array(z.string().max(200)).max(10).default([]),
   path: learningPathSchema,
   result: optimizerResultSchema,
   warnings: z.array(z.string().max(1000)).max(30),

@@ -18,10 +18,10 @@ test('workspace appearance persists and command search supports keyboard, focus 
   await page.getByRole('button', { name: '比赛报告', exact: true }).click();
   await expect(page.getByRole('heading', { name: '赛后补题清单' })).toBeHidden();
   await page.getByRole('link', { name: '今日训练', exact: true }).click();
-  await page.getByRole('button', { name: '次日计划', exact: true }).click();
-  await expect(page.locator('.learning-activity')).toBeVisible();
+  await page.getByRole('button', { name: '计划', exact: true }).click();
+  await expect(page.locator('.planning-workspace')).toBeVisible();
   await page.getByRole('button', { name: '今日题单', exact: true }).click();
-  await expect(page.locator('.learning-activity')).toBeHidden();
+  await expect(page.locator('.planning-workspace')).toBeHidden();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.getByRole('button', { name: '切换为深色模式' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

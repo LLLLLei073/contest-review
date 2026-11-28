@@ -88,7 +88,11 @@ test('visual: wizard, preview, active+hint, completed report, mobile', async ({ 
   const emptyBackup = emptyStore.backup();
   emptyStore.close();
   await restore(page, write('vp_empty', emptyBackup));
-  await page.goto('/?view=program');
+  await page.goto('/?view=plan');
+  // 向导默认折叠：先截折叠态，再点「开启长期计划」展开。
+  await page.getByRole('button', { name: '开启长期计划' }).waitFor();
+  await page.screenshot({ path: out('0-wizard-closed.png'), fullPage: false });
+  await page.getByRole('button', { name: '开启长期计划' }).click();
   await page.locator('.program-wizard').waitFor();
   await page.screenshot({ path: out('1-wizard.png'), fullPage: true });
 
@@ -99,15 +103,17 @@ test('visual: wizard, preview, active+hint, completed report, mobile', async ({ 
   const draftBackup = draftStore.backup();
   draftStore.close();
   await restore(page, write('vp_draft', draftBackup));
-  await page.goto('/?view=program');
+  await page.goto('/?view=plan');
+  await page.getByRole('button', { name: '开启长期计划' }).click();
   await page.getByRole('button', { name: '分析并生成全部 14 天预览' }).click();
+  await page.locator('.program-timeline-wrap summary').click();
   await page.locator('.program-day').first().waitFor();
   await page.locator('.program-generation-warnings').waitFor();
   await page.screenshot({ path: out('2-preview.png'), fullPage: true });
 
   // 3) 进行中 + 校准提示
   await restore(page, write('vp_active', preset('vp_active', 3, 1, 'active')));
-  await page.goto('/?view=program');
+  await page.goto('/?view=plan');
   await page.locator('.program-hint').waitFor();
   await page.screenshot({ path: out('3-active.png'), fullPage: true });
 
@@ -122,7 +128,7 @@ test('visual: wizard, preview, active+hint, completed report, mobile', async ({ 
 
   // 4) 完成报告 + 雷达
   await restore(page, write('vp_done', preset('vp_done', 7, 0.9, 'completed')));
-  await page.goto('/?view=program');
+  await page.goto('/?view=plan');
   await page.locator('.program-report').waitFor();
   await page.screenshot({ path: out('4-report.png'), fullPage: true });
 });

@@ -6,7 +6,12 @@ let settingsRead = 0;
 export const job = ref<SyncJob | null>(null);
 // 区分「尚未读取」与「确实没有同步记录」，避免「尚未同步」提示在启动时闪现
 export const jobLoaded = ref(false);
-export const toast = ref('');
+/** 通知队列：最多同屏 3 条，新的挤掉最旧的；每条可手动关闭、4.5s 自动消失。 */
+export interface ToastItem {
+  id: number;
+  text: string;
+}
+export const toasts = ref<ToastItem[]>([]);
 export const dataRevision = ref(0);
 export const recentChecks = ref(0);
 let lastLearningSync = '';
@@ -43,11 +48,16 @@ function learningFeedback(path: string, method: string, data: unknown) {
   )
     void import('./learning').then((m) => m.checkLearningAgent());
 }
-let timer: ReturnType<typeof setTimeout>;
+let toastSeq = 0;
+let toastTimer: ReturnType<typeof setTimeout>;
 export function notify(message: string) {
-  toast.value = message;
-  clearTimeout(timer);
-  timer = setTimeout(() => (toast.value = ''), 4500);
+  const id = ++toastSeq;
+  toasts.value = [...toasts.value.slice(-2), { id, text: message }];
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (toasts.value = toasts.value.slice(1)), 4500);
+}
+export function dismissToast(id: number) {
+  toasts.value = toasts.value.filter((t) => t.id !== id);
 }
 export async function api<T>(
   path: string,

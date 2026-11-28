@@ -74,7 +74,9 @@ test('long-run program: wizard preview of all days, confirm feeds today, swap re
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('program_browser');
   await page.getByRole('link', { name: '今日训练', exact: true }).click();
-  await page.getByRole('button', { name: '长期计划', exact: true }).click();
+  await page.getByRole('button', { name: '计划', exact: true }).click();
+  // 向导默认折叠：先开启再走 7 天流程。
+  await page.getByRole('button', { name: '开启长期计划' }).click();
   await page.getByRole('button', { name: '7 天冲刺' }).click();
   await expect(page.getByRole('button', { name: '分析并生成全部 7 天预览' })).toBeEnabled();
   await page.getByRole('button', { name: '分析并生成全部 7 天预览' }).click();
@@ -93,7 +95,9 @@ test('long-run program: wizard preview of all days, confirm feeds today, swap re
   await expect
     .poll(() => page.locator('.daily-panel').nth(1).locator('.daily-task').count(), { timeout: 10000 })
     .toBe(firstDayNames.length);
-  await page.getByRole('button', { name: '长期计划', exact: true }).click();
+  await page.getByRole('button', { name: '计划', exact: true }).click();
+  // 时间线默认折叠，展开后换题。
+  await page.locator('.program-timeline-wrap summary').click();
   const before = await page.locator('.program-day').first().locator('.program-problems li a').allTextContents();
   await page.locator('.program-day').first().getByRole('button', { name: '换题' }).first().click();
   await expect
@@ -118,9 +122,11 @@ test('mid-program calibration raises remaining bands after strong completion', a
   await expect(page.locator('.profile-chip')).toContainText('program_calibrate');
   page.on('dialog', (dialog) => dialog.accept());
   await page.getByRole('link', { name: '今日训练', exact: true }).click();
-  await page.getByRole('button', { name: '长期计划', exact: true }).click();
+  await page.getByRole('button', { name: '计划', exact: true }).click();
   await expect(page.getByText('ACTIVE · 进行中')).toBeVisible();
   await expect(page.getByText(/前半程完成率 100%/)).toBeVisible();
+  // 时间线默认折叠，展开后才能读取各天难度与校准标记。
+  await page.locator('.program-timeline-wrap summary').click();
   const remainingBefore = await page
     .locator('.program-day')
     .filter({ hasText: /难度 \d+/ })
@@ -179,7 +185,7 @@ test('completed program renders the summary report with radar comparison', async
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('program_report');
   await page.getByRole('link', { name: '今日训练', exact: true }).click();
-  await page.getByRole('button', { name: '长期计划', exact: true }).click();
+  await page.getByRole('button', { name: '计划', exact: true }).click();
   await expect(page.getByText('计划总结报告')).toBeVisible();
   await expect(page.locator('.program-radar svg').first()).toBeVisible();
   await expect(page.locator('.program-findings li').first()).toContainText('下一步：');

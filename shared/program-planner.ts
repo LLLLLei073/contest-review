@@ -22,6 +22,8 @@ export interface ProgramPlannerInput {
   duration: 7 | 14;
   /** 弧线风格：balanced 含节点与挑战日 / sprint 无节点爬坡快 / steady 节奏优先无挑战日。 */
   style?: ProgramStyle;
+  /** 选题扰动种子：同日重新生成换一批平局题；缺省为空（与旧行为一致）。 */
+  seed?: string;
   dailyCount: number;
   focus: CategoryName[];
   catalog: Catalog['problems'];
@@ -197,6 +199,8 @@ export interface DayBuildInput {
   reasonPrefix?: string;
   /** AtCoder 热身池：训练日热身档优先取 1 道（按估计难度贴合度）。 */
   atcoderPool?: Catalog['problems'];
+  /** 选题扰动种子。 */
+  seed?: string;
 }
 /** 单题估时按难度分档：高于当日目标难度的题按比例放大，反之缩小。 */
 export function estimateForRating(base: number, rating: number | null, preferred: number): number {
@@ -239,6 +243,7 @@ export function buildDay(input: DayBuildInput): ProgramDay {
         focus: input.focus,
         weak: input.weak,
         relax: true,
+        seed: input.seed,
       });
       for (const pick of cross.picks) {
         picks.push(pick);
@@ -253,6 +258,7 @@ export function buildDay(input: DayBuildInput): ProgramDay {
     focus: input.focus,
     weak: input.weak,
     relax: true,
+    seed: input.seed,
   });
   picks.push(...selection.picks);
   for (const pick of selection.picks) input.blocked.add(pick.key);
@@ -314,6 +320,7 @@ export function buildProgram(input: ProgramPlannerInput): {
       weak: input.weak,
       minutesPerProblem: input.minutesPerProblem,
       atcoderPool: input.atcoderPool,
+      seed: input.seed,
     }),
   );
   const shortages = days.filter((d) => d.shortage).length;

@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router';
 import { Send, Square, Plus, Sparkles, Trash2, ArrowUpRight } from 'lucide-vue-next';
 import { api, settings, dataRevision, notify } from '../api';
+import { knowledgeCards } from '../../shared/knowledge';
 import { useConfirm } from '../composables/useConfirm';
 import { streamAgent } from '../agent';
 import { growth } from '../growth';
@@ -17,7 +18,7 @@ const { confirmDialog } = useConfirm();
 type Session = Extract<AgentRecord, { kind: 'session' }>;
 type Memory = Extract<AgentRecord, { kind: 'memory' }>;
 const route = useRoute();
-const guided = ref(false),
+const guided = ref(sessionStorage.getItem('contest-review:companion-guided') === '1'),
   guidanceBusy = ref(false);
 const sessions = ref<Session[]>([]),
   records = ref<AgentRecord[]>([]),
@@ -46,6 +47,9 @@ const current = computed(() => sessions.value.find((s) => s.id === selected.valu
 function context(): AgentContext {
   if (typeof route.query.problemKey === 'string')
     return { kind: 'problem', problemKey: route.query.problemKey };
+  // 技能树入口：?skill=<知识卡 id> 携带该点掌握进度进入对话。
+  if (typeof route.query.skill === 'string' && knowledgeCards.some((c) => c.id === route.query.skill))
+    return { kind: 'skill', skillId: route.query.skill };
   if (
     typeof route.query.contestId === 'string' &&
     ['cf', 'atcoder', 'xcpc'].includes(String(route.query.source))
@@ -122,6 +126,14 @@ async function load() {
     if (g === generation) error.value = (e as Error).message;
   } finally {
     if (g === generation) loading.value = false;
+  }
+}
+function toggleGuided() {
+  guided.value = !guided.value;
+  try {
+    sessionStorage.setItem('contest-review:companion-guided', guided.value ? '1' : '0');
+  } catch {
+    /* 隐私模式等场景下不可写；仅影响刷新后恢复 */
   }
 }
 async function create() {
@@ -280,9 +292,17 @@ watch(
   () => route.fullPath,
   () => {
     if (!busy.value) void load();
+    // 其他页面的「提问」链接（?ask=）把预填文本带过来，不自动发送。
+    if (typeof route.query.ask === 'string' && route.query.ask.trim()) {
+      input.value = route.query.ask.slice(0, 2000);
+    }
   },
 );
-onMounted(load);
+onMounted(() => {
+  void load();
+  if (typeof route.query.ask === 'string' && route.query.ask.trim())
+    input.value = route.query.ask.slice(0, 2000);
+});
 onBeforeUnmount(() => {
   generation++;
   controller?.abort();
@@ -340,7 +360,7 @@ onBeforeUnmount(() => {
         }}</span>
       </header>
       <div v-if="current && ['problem', 'contest'].includes(current.context.kind)" class="button-row">
-        <button class="small-button" :disabled="busy || guidanceBusy" @click="guided = !guided">
+        <button class="small-button" :disabled="busy || guidanceBusy" @click="toggleGuided">
           {{ guided ? '返回直接对话' : '切换到引导复盘' }}</button
         ><span class="small subtle">{{
           current.context.kind === 'problem'

@@ -102,26 +102,30 @@ test('learning loop: draft, confirm, RAG, graph, diagnosis, next-day agent, hint
   await page.getByRole('button', { name: '编辑与确认' }).click();
   await page.getByLabel('我已核对内容及关联知识点，允许用于检索').check();
   await page.getByRole('button', { name: '保存经验卡' }).click();
-  await expect(page.getByText('已确认', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '算法问答', exact: true }).click();
-  await page.getByLabel('向算法助手提问').fill('二分边界');
-  await page.getByRole('button', { name: '检索并回答' }).click();
-  await expect(page.getByText('资料显示需要先证明循环不变量，并检查边界。')).toBeVisible();
-  await page.getByRole('button', { name: '知识图谱', exact: true }).click();
-  await expect(page.getByRole('img', { name: '算法知识关系图' })).toBeVisible();
-  await expect(page.getByRole('table')).toContainText('Learning Fixture');
+  await expect(
+    page.getByRole('region', { name: '我的沉淀' }).getByText('已确认', { exact: true }),
+  ).toBeVisible();
+  // 技能树（替代旧知识图谱）：知识点节点 DAG 分层可见。
+  await page.getByRole('button', { name: '技能树', exact: true }).click();
+  await expect(page.locator('.skill-level-row')).toHaveCount(7);
+  await expect(page.locator('.skill-node-card')).toHaveCount(40);
+  await expect(page.locator('.skill-level-row').first()).toContainText('实现与模拟');
   await page.locator('.sidebar nav').getByRole('link', { name: '训练统计' }).click();
   await page.getByRole('button', { name: '学情诊断', exact: true }).click();
   await page.getByRole('button', { name: '生成学情诊断' }).click();
   await expect(page.getByText('证据显示需要复核边界条件。')).toBeVisible();
   await page.locator('.sidebar nav').getByRole('link', { name: '今日训练' }).click();
-  await page.getByRole('button', { name: '次日计划', exact: true }).click();
-  await expect(page.getByLabel('自动调整次日计划（仅在应用运行时触发）')).not.toBeChecked();
-  await page.getByRole('button', { name: '生成次日计划' }).click();
+  await page.getByRole('button', { name: '计划', exact: true }).click();
+  // AI 调整是预览的可选来源：勾选后点同一个预览按钮走 AI 管线。
+  await expect(page.getByLabel('自动调整次日计划（应用运行时触发）')).not.toBeChecked();
+  await page.getByLabel('让 AI 参与调整这份预览').check();
+  await page.getByRole('button', { name: '生成 AI 调整预览' }).click();
   await expect(page.getByText('调整后：', { exact: false })).toBeVisible();
-  await page.getByRole('button', { name: '确认采用讲解方案' }).click();
-  await page.getByRole('button', { name: '撤回此版本' }).click();
-  await expect(page.getByRole('heading', { name: /已撤回/ })).toBeVisible();
+  await page.getByRole('button', { name: '确认采用此调整' }).click();
+  // 撤回在「计划历史与版本」统一时间线里。
+  await page.locator('.planning-history summary').first().click();
+  await page.getByRole('button', { name: '撤回此版本', exact: true }).first().click();
+  await expect(page.locator('.planning-history .history-row').first()).toContainText('已撤回');
   await page.goto(info.project.name === 'pages' ? './#/problems/2000%3AA' : '/problems/2000%3AA');
   await page.getByRole('button', { name: '解题助手', exact: true }).click();
   await page.getByRole('button', { name: '分步提示', exact: true }).click();
@@ -167,11 +171,9 @@ test('learning loop: draft, confirm, RAG, graph, diagnosis, next-day agent, hint
   await page.reload();
   await expect(page.getByText('结果：未完成')).toBeVisible();
   await page.locator('.sidebar nav').getByRole('link', { name: '知识中心' }).click();
-  await page.getByRole('button', { name: '算法问答', exact: true }).click();
-  await page.getByLabel('向算法助手提问').fill('二分循环不变量');
-  await page.getByRole('button', { name: '检索并回答' }).click();
-  await expect(page.getByText('资料显示需要先证明循环不变量，并检查边界。')).toHaveCount(2);
-  await expect(page.getByLabel('向算法助手提问')).toBeVisible();
+  // 算法问答 tab 已并入星澪伙伴（/companion?ask= 预填）；此处验证知识中心仍正常。
+  await page.getByRole('button', { name: '技能树', exact: true }).click();
+  await expect(page.locator('.skill-level-row').first()).toBeVisible();
   expect(errors).toEqual([]);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect

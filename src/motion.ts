@@ -1,8 +1,9 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 
+// 数值与 tokens.css 的 --motion-fast/--motion-standard 保持一致。
 const motionTokens = {
-  fast: 180,
-  standard: 320,
+  fast: 160,
+  standard: 260,
   stiffness: 220,
   damping: 27,
 } as const;

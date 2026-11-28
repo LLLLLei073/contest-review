@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync } from 'node:fs';
 
 // 桌面端产物：main.cjs 是 Electron 主进程，server.cjs 是后端子进程入口。
 // 后端把 npm 依赖全部打进单文件：安装包里若带完整 node_modules（上万个小文件），
@@ -38,6 +38,14 @@ await Promise.all([
   }),
 ]);
 console.log('desktop bundles: electron-dist/main.cjs + electron-dist/server.cjs + electron-dist/preload.cjs');
+
+// 应用图标进包：BrowserWindow 的窗口图标从这里取（exe/快捷方式图标由
+// electron-builder 从 build/icon.png 生成）。
+try {
+  copyFileSync('build/icon.png', 'electron-dist/icon.png');
+} catch {
+  console.warn('未找到 build/icon.png，窗口将使用默认图标（可运行 node scripts/make-icon.mjs 生成）');
+}
 
 // 输出目录若继承了低完整性标签（项目放在被沙箱工具打了 Low 标签的桌面文件夹里时），
 // 从这里双击的 exe 会以低完整性运行：Electron 沙箱初始化即崩溃、NSIS 写不了临时目录，

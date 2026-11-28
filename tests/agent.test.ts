@@ -4,6 +4,7 @@ import { Store } from '../server/store.js';
 import { buildApp } from '../server/app.js';
 import { AgentService } from '../shared/agent-service.js';
 import { AiReviewer, type FetchLike } from '../shared/ai-review.js';
+import { LearningService } from '../shared/learning-service.js';
 import { ASTRA_PERSONA } from '../shared/astra-model.js';
 import type { AgentRecord, AgentEvent } from '../shared/agent-domain.js';
 import { agentNamespace } from '../shared/agent-domain.js';
@@ -500,5 +501,75 @@ test('double encoded tool input is unwrapped once and unparseable input fails wi
     assert.ok(!String(toolRound.content).includes('did not match expected schema'));
   } finally {
     broken.store.close();
+  }
+});
+test('skill context validates the card id and grounds answers in skill-tree progress', async () => {
+  const f = fixture();
+  try {
+    // 未知知识点拒绝建会话。
+    await assert.rejects(session(f.service, { kind: 'skill', skillId: 'missing-card' }), /知识点不存在/);
+    // 合法知识点：会话创建成功，上下文带 skillId。
+    const s = await session(f.service, { kind: 'skill', skillId: 'binary-search' });
+    assert.equal(s.context.kind, 'skill');
+    assert.equal(s.context.skillId, 'binary-search');
+    // 对话可进行（接地数据不阻断），且技能树讨论不误记为提示工具使用。
+    const events = await run(f.service, s.id, '请结合我的掌握进度讲解二分答案。');
+    assert.ok(events.some((e) => e.type === 'text'));
+    assert.equal(f.store.externalAll('learning-source:astra').length, 0);
+  } finally {
+    f.store.close();
+  }
+});
+test('skill sessions inject confirmed user templates as grounding data', async () => {
+  const f = fixture();
+  try {
+    // 模板入库走 AI 审核：用固定通过的审核响应驱动 AiReviewer。
+    const reviewAi = new AiReviewer(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                verdict: 'approved',
+                explanation: '审核通过：二分模板正确。',
+                problems: [],
+                suggestions: [],
+              }),
+            },
+          },
+        ],
+      }),
+    }));
+    const learning = new LearningService(f.store, reviewAi);
+    const draft = await learning.saveTemplate({
+      title: '二分答案 upper_bound 模板',
+      language: 'cpp',
+      content: '```cpp\nwhile (lo < hi) { int mid = (lo + hi + 1) / 2; if (check(mid)) lo = mid; else hi = mid - 1; }\n```',
+      knowledgeIds: ['binary-search'],
+      confirmed: false,
+    });
+    // 未确认草稿不进入接地。
+    let s = await session(f.service, { kind: 'skill', skillId: 'binary-search' });
+    await run(f.service, s.id, '结合我的模板讲讲二分。');
+    assert.ok(!JSON.stringify(f.requests.at(-1)!.messages[0].content).includes('upper_bound 模板'));
+    await learning.saveTemplate({
+      id: draft.id,
+      title: '二分答案 upper_bound 模板',
+      language: 'cpp',
+      content: '```cpp\nwhile (lo < hi) { int mid = (lo + hi + 1) / 2; if (check(mid)) lo = mid; else hi = mid - 1; }\n```',
+      knowledgeIds: ['binary-search'],
+      confirmed: true,
+    });
+    s = await session(f.service, { kind: 'skill', skillId: 'binary-search' });
+    await run(f.service, s.id, '结合我的模板讲讲二分。');
+    const system = JSON.stringify(f.requests.at(-1)!.messages[0].content);
+    assert.match(system, /二分答案 upper_bound 模板/);
+    assert.match(system, /check\(mid\)/);
+    // 模板接地是只读数据，不产生提示使用记录。
+    assert.equal(f.store.externalAll('learning-source:astra').length, 0);
+  } finally {
+    f.store.close();
   }
 });

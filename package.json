@@ -84,6 +84,7 @@
       "electron-dist/**/*"
     ],
     "win": {
+      "icon": "build/icon.png",
       "target": [
         {
           "target": "nsis",

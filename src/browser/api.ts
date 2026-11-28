@@ -195,6 +195,7 @@ export async function browserApi<T>(path: string, body?: unknown, method = 'GET'
       result = await hub.search(url.searchParams.get('name') ?? '');
     else if (route === '/xcpc/binding' && method === 'POST')
       result = await hub.bind(z.object({ key: z.string().min(1).max(300) }).parse(body).key);
+    else if (route === '/xcpc/sync' && method === 'POST') result = await hub.syncPlayer();
     else if (route === '/xcpc/mode' && method === 'POST') {
       hub.setMode(z.object({ mode: z.enum(['official', 'all']) }).parse(body).mode);
       result = { mode: hub.mode() };
@@ -285,7 +286,6 @@ export async function browserApi<T>(path: string, body?: unknown, method = 'GET'
       result = store.combinedTrainingDay();
       await runtime.flush();
     } else if (route === '/training/weekly' && method === 'GET') result = store.weeklyProgress();
-    else if (route === '/training/weekly' && method === 'PUT') result = store.saveWeeklyGoal(body);
     else if (route === '/training/upsolve' && method === 'GET') result = store.upsolveItems();
     else if (route === '/training/upsolve' && method === 'POST') result = store.addUpsolve(body);
     else if (route === '/training/upsolve/contest' && method === 'POST') {

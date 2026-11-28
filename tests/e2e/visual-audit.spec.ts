@@ -3,9 +3,7 @@ import { acceptConfirm } from './helpers/confirm';
 import { Store } from '../../server/store';
 import { mockCodeforces } from '../browser-fixture';
 
-test('all workbench pages fit three viewports and graph exposes nodes beyond the drawing cap', async ({
-  page,
-}, info) => {
+test('all workbench pages fit three viewports', async ({ page }, info) => {
   test.setTimeout(180000);
   const pages = info.project.name === 'pages';
   const target = (path: string) => (pages ? './#' + path : path);
@@ -35,14 +33,7 @@ test('all workbench pages fit three viewports and graph exposes nodes beyond the
   await page.getByRole('button', { name: '恢复此备份' }).click();
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('visual_audit');
-  await page.goto(target('/knowledge?view=graph'));
-  const table = page.getByRole('table').filter({ has: page.locator('caption', { hasText: '完整节点列表' }) });
-  await expect.poll(() => table.locator('tbody tr').count()).toBeGreaterThan(40);
-  await expect(page.getByRole('img', { name: '算法知识关系图' }).locator('g')).toHaveCount(40);
-  await page.getByLabel('检索图谱节点').fill('Audit problem 44');
-  await expect(table.locator('tbody tr')).toHaveCount(1);
-  await table.getByRole('button', { name: '展开' }).click();
-  await expect(page.getByText(/当前邻域：Audit problem 44/)).toBeVisible();
+  // 知识图谱已移除（改为技能树），此处仅保留全站三视口溢出审计。
   const routes = [
     '/',
     '/problems',

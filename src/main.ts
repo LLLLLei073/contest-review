@@ -36,7 +36,7 @@ const router = createRouter({
 router.beforeEach((to) => {
   const legacy: Record<string, { path: string; view: string }> = {
     '/knowledge:diagnosis': { path: '/statistics', view: 'diagnosis' },
-    '/knowledge:training': { path: '/', view: 'training' },
+    '/knowledge:training': { path: '/', view: 'plan' },
     '/knowledge:transfers': { path: '/', view: 'transfers' },
     '/statistics:upsolve': { path: '/contests', view: 'upsolve' },
     '/statistics:health': { path: '/settings', view: 'sync' },

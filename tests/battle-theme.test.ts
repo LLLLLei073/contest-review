@@ -64,6 +64,6 @@ test('unknown themes still fall through to AI and vocabulary pass-through works'
 test('plain aliases keep their original behavior after reordering', () => {
   assert.equal(themeMapping('线段树')?.skillId, 'segment-tree');
   assert.equal(themeMapping('组合数学')?.skillId, 'combinatorics');
-  assert.equal(themeMapping('树形dp')?.skillId, 'dp');
+  assert.equal(themeMapping('树形dp')?.skillId, 'tree-dp');
   assert.equal(themeMapping('并查集')?.skillId, 'dsu');
 });

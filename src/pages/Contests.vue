@@ -14,7 +14,7 @@ import { useSection } from '../sections';
 import UpsolveList from '../components/UpsolveList.vue';
 import type { UpsolveItem } from '../../shared/training-extras';
 import LearningCoach from '../components/LearningCoach.vue';
-import GuidedReview from '../components/review/GuidedReview.vue';
+
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 type ContestView = {
   source: 'cf' | 'xcpc' | 'atcoder';
@@ -39,7 +39,7 @@ type ContestView = {
 const route = useRoute(),
   router = useRouter();
 const section = useSection(['reports', 'upsolve'] as const, 'reports');
-const reportView = useSection(['analysis', 'notes', 'coach', 'guided'] as const, 'analysis', 'report');
+const reportView = useSection(['analysis', 'notes', 'coach'] as const, 'analysis', 'report');
 const { confirmDialog } = useConfirm();
 const upsolve = ref<UpsolveItem[]>([]);
 const upsolveLoading = ref(false);
@@ -543,9 +543,6 @@ onBeforeRouteLeave(() => !dirty.value || confirmDialog('比赛复盘尚未保存
               </button>
             </div>
             <nav class="content-switcher report-switcher" aria-label="比赛报告内容">
-              <button :class="{ active: reportView === 'guided' }" @click="reportView = 'guided'">
-                引导复盘
-              </button>
               <button :class="{ active: reportView === 'coach' }" @click="reportView = 'coach'">
                 AI 教练
               </button>
@@ -557,11 +554,14 @@ onBeforeRouteLeave(() => !dirty.value || confirmDialog('比赛复盘尚未保存
               </button>
             </nav>
             <div class="editor-body">
-              <GuidedReview
-                v-if="reportView === 'guided'"
-                :context="{ kind: 'contest', source: selected.source, contestId: String(selected.id) }"
-                @skip="reportView = 'coach'"
-              />
+              <RouterLink
+                class="small-button guided-entry"
+                :to="{
+                  path: '/companion',
+                  query: { contestId: String(selected.id), source: selected.source },
+                }"
+                >引导复盘：到星澪伙伴开启 →</RouterLink
+              >
               <LearningCoach
                 v-if="reportView === 'coach'"
                 :source="selected.source"

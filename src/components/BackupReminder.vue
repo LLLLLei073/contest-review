@@ -30,7 +30,7 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <aside v-if="due" class="panel" aria-label="备份提醒">
+  <aside v-if="due" class="panel backup-reminder" aria-label="备份提醒">
     <p>学习记录保存在本机，建议定期下载备份到其他位置。</p>
     <div class="button-row">
       <RouterLink to="/settings?view=backup">备份与恢复 →</RouterLink

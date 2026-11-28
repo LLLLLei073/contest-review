@@ -25,8 +25,11 @@ import {
   preferenceSchema,
   revisionSchema,
   stressReportSchema,
+  templateReviewSchema,
+  templateSchema,
   transferSchema,
   type LearningRecord,
+  type TemplateRecord,
 } from './learning-domain.js';
 import { stressFiles } from './stress.js';
 import { monthlyReport, monthlyQuerySchema, monthlyAiSchema } from './monthly-report.js';
@@ -161,6 +164,22 @@ export class LearningService {
           excerpt: '',
           fingerprint: fingerprint(r.content),
         });
+    for (const t of this.records())
+      if (t.kind === 'template' && t.confirmed)
+        docs.push({
+          id: 'template:' + t.id,
+          title: t.title,
+          content: t.content,
+          aliases: [
+            ...t.knowledgeIds,
+            ...knowledgeCards
+              .filter((k) => t.knowledgeIds.includes(k.id))
+              .flatMap((k) => [k.title, k.category, ...k.aliases, ...k.tags]),
+          ],
+          url: '/knowledge?template=' + t.id,
+          excerpt: '',
+          fingerprint: fingerprint(t.content),
+        });
     return docs;
   }
   private sourceHash(key: string, sourceId?: string): string {
@@ -195,6 +214,7 @@ export class LearningService {
     const docs = this.documents();
     return {
       knowledge: knowledgeCards,
+      templates: this.templates(),
       records: this.records().map((r) =>
         r.kind === 'card'
           ? { ...r, sourceValid: this.sourceValid(r) }
@@ -257,6 +277,102 @@ export class LearningService {
       }),
     );
   }
+  /** 账号内全部模板（含未确认草稿态），按更新时间倒序。 */
+  templates(): TemplateRecord[] {
+    return this.records()
+      .filter((r): r is TemplateRecord => r.kind === 'template')
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+  /** 保存（新建或更新）用户模板。勾选「申请入库」时必须先通过 AI 审核：
+   *  通过则 confirmed=true 进入检索与智能体接地；驳回则保留为草稿并记录修改建议。 */
+  async saveTemplate(input: unknown) {
+    const data = z
+      .object({
+        id: z.string().optional(),
+        title: z.string().min(1).max(300),
+        language: z.string().max(20).optional(),
+        content: z.string().min(1).max(50000),
+        knowledgeIds: z.array(z.string()).max(30),
+        confirmed: z.boolean(),
+      })
+      .parse(input);
+    if (data.knowledgeIds.some((kid) => !knowledgeCards.some((k) => k.id === kid)))
+      throw new Error('知识点不存在');
+    const old = data.id
+      ? this.records().find(
+          (r): r is TemplateRecord => r.id === data.id && r.kind === 'template',
+        )
+      : undefined;
+    if (data.id && !old) throw new Error('模板不存在');
+    const now = nowBase().createdAt;
+    const knowledgeIds = [...new Set(data.knowledgeIds)].sort();
+    const contentChanged =
+      !old ||
+      old.title !== data.title ||
+      old.content !== data.content ||
+      (old.language ?? '') !== (data.language ?? '') ||
+      JSON.stringify([...old.knowledgeIds].sort()) !== JSON.stringify(knowledgeIds);
+    // 内容变化即重置审核结论，避免把过期意见展示给下一次提交。
+    const review = contentChanged
+      ? { reviewStatus: 'none' as const, reviewNote: '', reviewProblems: [] as string[], reviewSuggestions: [] as string[] }
+      : {
+          reviewStatus: old!.reviewStatus,
+          reviewNote: old!.reviewNote,
+          reviewProblems: old!.reviewProblems,
+          reviewSuggestions: old!.reviewSuggestions,
+          reviewedAt: old!.reviewedAt,
+        };
+    const draft = templateSchema.parse({
+      ...(old ?? nowBase()),
+      id: old?.id ?? crypto.randomUUID(),
+      kind: 'template',
+      title: data.title,
+      language: data.language || undefined,
+      content: data.content,
+      knowledgeIds,
+      confirmed: false,
+      updatedAt: now,
+      ...review,
+    });
+    this.save(draft);
+    if (!data.confirmed) return draft;
+    // 申请入库：AI 审核必须通过。AI 未配置/传输失败时错误直接抛出，草稿已保留。
+    const verdict = templateReviewSchema.parse(
+      await this.complete(
+        '你是算法竞赛模板审核员。审核用户提交的模板代码与说明：代码是否正确实现所关联知识点的核心算法、复杂度是否合理、说明是否可复用。明显 bug、无法编译的逻辑、与知识点不符时应驳回，并给出具体可执行的修改建议；正确则通过。返回 {verdict:"approved"|"rejected", explanation:面向用户的审核说明, problems:[逐条问题], suggestions:[修改建议]}。',
+        {
+          task: 'template-review',
+          title: data.title,
+          language: data.language ?? '',
+          content: data.content,
+          knowledge: knowledgeCards
+            .filter((k) => knowledgeIds.includes(k.id))
+            .map((k) => ({ id: k.id, title: k.title, summary: k.summary })),
+        },
+      ),
+    );
+    if (verdict.verdict !== 'approved')
+      return this.save({
+        ...draft,
+        confirmed: false,
+        reviewStatus: 'rejected',
+        reviewNote: verdict.explanation,
+        reviewProblems: verdict.problems,
+        reviewSuggestions: verdict.suggestions,
+        reviewedAt: now,
+        updatedAt: now,
+      });
+    return this.save({
+      ...draft,
+      confirmed: true,
+      reviewStatus: 'approved',
+      reviewNote: verdict.explanation,
+      reviewProblems: [],
+      reviewSuggestions: [],
+      reviewedAt: now,
+      updatedAt: now,
+    });
+  }
   async editCard(input: unknown) {
     const data = z
       .object({
@@ -285,7 +401,7 @@ export class LearningService {
   deleteRecord(input: unknown) {
     const { id } = z.object({ id: z.string() }).parse(input),
       r = this.records().find((r) => r.id === id);
-    if (!r || !['card', 'answer', 'diagnosis', 'coach', 'bundle'].includes(r.kind))
+    if (!r || !['card', 'template', 'answer', 'diagnosis', 'coach', 'bundle'].includes(r.kind))
       throw new Error('记录不存在或不能删除');
     for (const ns of [
       this.namespace(),
@@ -1108,6 +1224,7 @@ export class LearningService {
         return this.search(z.object({ query: z.string().max(2000) }).parse(input).query);
       if (action === 'draft') return this.draft(input);
       if (action === 'card') return this.editCard(input);
+      if (action === 'template') return this.saveTemplate(input);
       if (action === 'delete') return this.deleteRecord(input);
       if (action === 'ask') return this.ask(input);
       if (action === 'diagnose') return this.diagnose(input);

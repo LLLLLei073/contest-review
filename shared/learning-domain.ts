@@ -16,6 +16,30 @@ export const cardSchema = z.object({
   sourceHash: id,
 });
 export type ExperienceCard = z.infer<typeof cardSchema>;
+/** 用户自写的知识点模板/题解：无来源题，不走 sourceHash 防漂移。入库前必须通过 AI 审核。 */
+export const templateSchema = z.object({
+  ...base,
+  kind: z.literal('template'),
+  title: z.string().min(1).max(300),
+  language: z.string().max(20).optional(),
+  content: text,
+  knowledgeIds: z.array(id).max(30),
+  confirmed: z.boolean().default(false),
+  updatedAt: z.string().datetime(),
+  /** AI 审核结论：none=未审核（草稿），approved=通过入库，rejected=驳回并给出修改建议。 */
+  reviewStatus: z.enum(['none', 'approved', 'rejected']).default('none'),
+  reviewNote: z.string().max(5000).default(''),
+  reviewProblems: z.array(text).max(10).default([]),
+  reviewSuggestions: z.array(text).max(10).default([]),
+  reviewedAt: z.string().datetime().optional(),
+});
+export const templateReviewSchema = z.object({
+  verdict: z.enum(['approved', 'rejected']),
+  explanation: z.string().min(1).max(5000),
+  problems: z.array(text).max(10).default([]),
+  suggestions: z.array(text).max(10).default([]),
+});
+export type TemplateRecord = z.infer<typeof templateSchema>;
 export const citationSchema = z.object({
   id,
   title: z.string().max(300),
@@ -138,6 +162,7 @@ export const bundleSchema = z.object({
 });
 export const learningRecordSchema = z.discriminatedUnion('kind', [
   cardSchema,
+  templateSchema,
   answerSchema,
   diagnosisSchema,
   hintSchema,

@@ -74,7 +74,9 @@ test('guided review persists checkpoints, separates hypotheses and finishes with
   await page.getByRole('button', { name: '恢复此备份' }).click();
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('guided_browser');
-  await page.goto(target('/problems/9600%3AA?view=guided'));
+  // 引导复盘统一到星澪伙伴页（与题目页入口等价，Companion 内嵌同一组件）。
+  await page.goto(target('/companion?problemKey=9600%3AA'));
+  await page.getByRole('button', { name: '切换到引导复盘' }).click();
   await page.getByRole('button', { name: '开始引导复盘' }).click();
   await expect(page.getByLabel('我的回答')).toBeVisible();
   await expect(page.getByText('已读取题目与二分资料；尚无本机运行报告。', { exact: true })).toBeVisible();
@@ -92,9 +94,10 @@ test('guided review persists checkpoints, separates hypotheses and finishes with
     await expect(page.getByRole('button', { name: '停止引导' })).toHaveCount(0);
   }
   await expect(page.getByText('本次引导已结束', { exact: true })).toBeVisible();
+  // 引导结束后回题目页确认复盘表单为空（原题目页 tab 入口已统一到星澪伙伴）。
+  await page.goto(target('/problems/9600%3AA'));
   await page.getByRole('button', { name: '复盘笔记', exact: true }).click();
   await expect(page.getByLabel('正确解法', { exact: false })).toHaveValue('');
-  await page.getByRole('button', { name: '引导复盘', exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('guided-mobile.png'), fullPage: true });

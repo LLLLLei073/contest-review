@@ -51,6 +51,12 @@ export async function prepare(page: Page, pages: boolean) {
   store.activate('knowledge_other');
   store.markRecentChecked('knowledge_other');
   store.activate('knowledge_reader');
+  // 预置 AI 配置随备份恢复：模板入库的 AI 审核走 fixture 的 learningReply。
+  store.externalPut('ai', 'config', {
+    baseUrl: 'https://fixture.invalid/v1',
+    apiKey: 'fixture',
+    model: 'learning-fixture',
+  });
   const backup = store.backup();
   store.close();
   await page.goto(target(pages, '/settings?view=backup'));

@@ -170,7 +170,9 @@ export async function buildApp(
         details: error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).slice(0, 5),
       });
     const e = error as Error & { statusCode?: number };
-    return reply.code(e.statusCode || 400).send({ error: e.message || '操作失败' });
+    return reply
+      .code(e.statusCode || 400)
+      .send({ error: e.message || '操作失败，请重试；若持续出现，请到「设置与数据」检查同步与备份状态' });
   });
   const profile = () => {
     const h = store.active();
@@ -219,6 +221,7 @@ export async function buildApp(
   app.post('/api/xcpc/binding', async (req) =>
     hub.bind(z.object({ key: z.string().min(1).max(300) }).parse(req.body).key),
   );
+  app.post('/api/xcpc/sync', async () => hub.syncPlayer());
   app.post('/api/xcpc/mode', async (req) => {
     hub.setMode(z.object({ mode: z.enum(['official', 'all']) }).parse(req.body).mode);
     return { mode: hub.mode() };
@@ -396,7 +399,6 @@ export async function buildApp(
     ),
   );
   app.get('/api/training/weekly', async () => store.weeklyProgress());
-  app.put('/api/training/weekly', async (req) => store.saveWeeklyGoal(req.body));
   app.get('/api/training/upsolve', async () => store.upsolveItems());
   app.post('/api/training/upsolve', async (req) => store.addUpsolve(req.body));
   app.post('/api/training/upsolve/contest', async (req) => {

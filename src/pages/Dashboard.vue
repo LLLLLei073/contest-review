@@ -2,26 +2,23 @@
 import { defineAsyncComponent, computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { ArrowRight, CalendarDays, RefreshCw } from 'lucide-vue-next';
 import { api, settings, job, fullDate, notify } from '../api';
+import { useRouter, useRoute } from 'vue-router';
 import type { TrainingDay, TrainingTask } from '../../shared/training';
-import type { CategoryName } from '../../shared/training';
 import { useSection } from '../sections';
 import { useLearningState } from '../learningState';
 const LearningActivity = defineAsyncComponent(() => import('../components/LearningActivity.vue'));
 const PlanningWorkspace = defineAsyncComponent(() => import('../components/training/PlanningWorkspace.vue'));
 const ProgramPanel = defineAsyncComponent(() => import('../components/training/ProgramPanel.vue'));
-import WeeklyGoalScene from '../components/WeeklyGoalScene.vue';
 import GrowthHero from '../components/GrowthHero.vue';
 import TrainingLane from '../components/training/TrainingLane.vue';
 import NextAction from '../components/training/NextAction.vue';
 
-const section = useSection(['today', 'training', 'transfers', 'path', 'program'] as const, 'today');
+const router = useRouter();
+const route = useRoute();
+const section = useSection(['today', 'plan', 'transfers'] as const, 'today');
 const learning = useLearningState();
-const activityOpened = ref(section.value !== 'today');
-watch(section, () => {
-  if (section.value !== 'today') activityOpened.value = true;
-});
 function reloadDay() {
-  // 长期计划的生成/确认/放弃会改写当天题单，清缓存后重读。
+  // 长期计划/未来计划的生成与确认会改写当天题单，清缓存后重读。
   day.value = null;
   void load();
 }
@@ -57,34 +54,13 @@ const activeKey = ref('');
 const minutes = ref(0);
 const note = ref('');
 const result = ref<'independent' | 'hint' | 'failed'>('independent');
-const goalMode = ref<'focus' | 'balanced'>('focus');
-const goalCategories = ref<CategoryName[]>([]);
-const goalEditing = ref(false);
-const goalError = ref('');
-const goalSaving = ref(false);
-const goalReveal = ref(false);
 const date = new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' });
 let atcoderTimer: ReturnType<typeof setInterval> | undefined;
 let previousAtcoderStatus = '';
 let loadSerial = 0;
-let latestLoad: Promise<boolean> | undefined;
-let goalSerial = 0;
-let revealTimer: ReturnType<typeof setTimeout> | undefined;
 
 function load() {
-  const pending = loadDay();
-  latestLoad = pending;
-  return pending;
-}
-// load() 被更新的一次（如近期提交核对完成后的刷新）取代时会返回 false，
-// 这不是读取失败：改为等待最后一次加载，以它的结果为准。
-async function settledLoad() {
-  let pending = load();
-  for (;;) {
-    const ok = await pending;
-    if (ok || !latestLoad || pending === latestLoad) return ok;
-    pending = latestLoad;
-  }
+  return loadDay();
 }
 async function loadDay() {
   const serial = ++loadSerial;
@@ -103,10 +79,6 @@ async function loadDay() {
       `${settings.value.activeHandle}:${settings.value.activeAtcoder}` === handle
     ) {
       day.value = next;
-      if (next.weeklyGoal && !goalEditing.value) {
-        goalMode.value = next.weeklyGoal.mode;
-        goalCategories.value = next.weeklyGoal.categories as CategoryName[];
-      } else if (!next.weeklyGoal && !goalEditing.value) goalCategories.value = [];
       return true;
     }
     return false;
@@ -138,42 +110,6 @@ async function checkRecent(force = false) {
     checking.value = false;
   }
 }
-function openGoal() {
-  goalMode.value = day.value?.weeklyGoal?.mode ?? 'focus';
-  goalCategories.value = (day.value?.weeklyGoal?.categories ?? []) as CategoryName[];
-  goalError.value = '';
-  goalEditing.value = true;
-}
-function closeGoal() {
-  if (!goalSaving.value) goalEditing.value = false;
-}
-async function saveGoal(value: { mode: 'focus' | 'balanced'; categories: CategoryName[] }) {
-  if (goalSaving.value) return;
-  const serial = ++goalSerial;
-  const handle = `${settings.value.activeHandle}:${settings.value.activeAtcoder}`;
-  goalSaving.value = true;
-  goalError.value = '';
-  try {
-    await api('/training/weekly', value, 'PUT');
-    if (serial !== goalSerial || `${settings.value.activeHandle}:${settings.value.activeAtcoder}` !== handle)
-      return;
-    const refreshed = await settledLoad();
-    if (!refreshed) throw new Error('目标已保存，但题单读取失败。请重试以刷新今日安排。');
-    if (serial !== goalSerial || `${settings.value.activeHandle}:${settings.value.activeAtcoder}` !== handle)
-      return;
-    goalMode.value = value.mode;
-    goalCategories.value = value.categories;
-    goalEditing.value = false;
-    goalReveal.value = true;
-    clearTimeout(revealTimer);
-    revealTimer = setTimeout(() => (goalReveal.value = false), 520);
-    notify('本周训练目标已保存');
-  } catch (e) {
-    if (serial === goalSerial) goalError.value = (e as Error).message;
-  } finally {
-    if (serial === goalSerial) goalSaving.value = false;
-  }
-}
 function openAttempt(task: TrainingTask) {
   activeKey.value = activeKey.value === task.key ? '' : task.key;
   minutes.value = 0;
@@ -198,7 +134,11 @@ async function saveAttempt(key: string) {
     busy.value = false;
   }
 }
+// 旧版规划深链（training/path/program 三个页签）统一收口到计划工作台。
 onMounted(() => {
+  const legacy = route.query.view;
+  if (typeof legacy === 'string' && ['training', 'path', 'program'].includes(legacy))
+    void router.replace({ query: { ...route.query, view: 'plan' } });
   if (section.value === 'today') void load().then(() => checkRecent());
   void learning.load();
   atcoderTimer = setInterval(async () => {
@@ -221,22 +161,13 @@ watch(section, (value) => {
   if (value === 'today' && !day.value) void load().then(() => checkRecent());
 });
 onUnmounted(() => {
-  goalSerial++;
   clearTimeout(planNoticeTimer);
   clearTimeout(summaryNoticeTimer);
-  clearTimeout(revealTimer);
   clearInterval(atcoderTimer);
 });
 watch(
   () => `${settings.value.activeHandle}:${settings.value.activeAtcoder}`,
   () => {
-    goalSerial++;
-    goalSaving.value = false;
-    goalEditing.value = false;
-    goalReveal.value = false;
-    clearTimeout(revealTimer);
-    goalError.value = '';
-    goalCategories.value = [];
     void load().then(() => checkRecent());
   },
 );
@@ -263,39 +194,46 @@ watch(
   <div class="training-navigation">
     <nav class="content-switcher" aria-label="今日训练内容">
       <button :class="{ active: section === 'today' }" @click="section = 'today'">今日题单</button>
-      <button :class="{ active: section === 'training' }" @click="section = 'training'">次日计划</button>
-      <button :class="{ active: section === 'program' }" @click="section = 'program'">长期计划</button>
-      <button :class="{ active: section === 'path' }" @click="section = 'path'">学习路径</button>
+      <button :class="{ active: section === 'plan' }" @click="section = 'plan'">计划</button>
       <button :class="{ active: section === 'transfers' }" @click="section = 'transfers'">
         迁移练习 {{ pendingTransfers }}
       </button>
     </nav>
     <p v-if="section === 'today' && summaryLoadingNotice" role="status">正在读取训练摘要…</p>
     <div v-show="section === 'today'" class="training-shortcuts" :aria-busy="learning.loading.value">
-      <RouterLink to="/?view=training"
-        >次日计划：{{
+      <RouterLink to="/?view=plan"
+        >计划：{{
           latestRevision?.kind === 'revision'
             ? latestRevision.reverted
-              ? '已撤回'
-              : latestRevision.date + ' 已调整'
-            : '沿用规则推荐'
+              ? 'AI 调整已撤回'
+              : latestRevision.date + ' AI 已调整'
+            : '学习方向与未来安排'
         }}
         →</RouterLink
       >
       <RouterLink to="/?view=transfers">待验证迁移 {{ pendingTransfers }} 项 →</RouterLink>
     </div>
   </div>
-  <PlanningWorkspace
-    v-if="section === 'path' || section === 'training'"
-    :mode="section === 'path' ? 'path' : 'plan'"
-  />
-  <ProgramPanel v-if="section === 'program'" @refresh="reloadDay" />
-  <LearningActivity
-    v-if="activityOpened"
-    v-show="section === 'training' || section === 'transfers'"
-    :mode="section"
-    :session="learning"
-  />
+  <template v-if="section === 'plan'">
+    <PlanningWorkspace
+      mode="plan"
+      :session="learning"
+      @goal-saved="reloadDay"
+      @plan-applied="reloadDay"
+    />
+    <section class="panel plan-future" aria-label="未来计划">
+      <section class="plan-section">
+        <div class="plan-section-head">
+          <h3>长期训练计划</h3>
+          <p class="small subtle">
+            一次性生成未来 7/14 天的全部题单：难度逐日爬坡，每天内部按热身 → 核心 → 拉伸递进；与逐日预览可并存，重叠日期以长期计划为准。
+          </p>
+        </div>
+        <ProgramPanel embedded @refresh="reloadDay" />
+      </section>
+    </section>
+  </template>
+  <LearningActivity v-if="section === 'transfers'" mode="transfers" :session="learning" />
   <div v-show="section === 'today'">
     <div v-if="error" class="alert error" role="alert">{{ error }}<button @click="load">重试</button></div>
     <div v-if="!settings.activeHandle && !settings.activeAtcoder" class="welcome-card">
@@ -316,7 +254,7 @@ watch(
         :day="day"
         :cf="!!settings.activeHandle"
         :atcoder="!!settings.activeAtcoder"
-        @goal="openGoal"
+        @goal="router.push('/?view=plan')"
       />
       <div class="daily-tools">
         <section v-if="settings.activeHandle" class="panel weekly-goal">
@@ -330,9 +268,9 @@ watch(
               </p>
               <p v-else>请选择本周方向，再生成今天的新知题单。复习题照常可做。</p>
             </div>
-            <button class="small-button" @click="openGoal">
+            <RouterLink class="small-button" to="/?view=plan">
               {{ day?.weeklyGoal ? '调整目标' : '选择目标' }}
-            </button>
+            </RouterLink>
           </div>
         </section>
         <div v-if="job?.status === 'running'" class="alert">
@@ -364,13 +302,13 @@ watch(
           >今天是长期计划的挑战日（第 {{ day.programDay.index + 1 }} 天）：冲击更高难度，做不完的题会自动顺延补做。</template
         >
         <template v-else
-          >今天是长期计划的总复盘日（第 {{ day.programDay.index + 1 }} 天）：完成后到<RouterLink to="/?view=program"
-            >长期计划</RouterLink
+          >今天是长期计划的总复盘日（第 {{ day.programDay.index + 1 }} 天）：完成后到<RouterLink to="/?view=plan"
+            >计划工作台</RouterLink
           >查看总结报告。</template
         >
-        <RouterLink v-if="day.programDay.phase === 'checkpoint'" to="/?view=program">去校准 →</RouterLink>
+        <RouterLink v-if="day.programDay.phase === 'checkpoint'" to="/?view=plan">去校准 →</RouterLink>
       </div>
-      <div class="daily-columns" :class="{ 'goal-day-reveal': goalReveal }">
+      <div class="daily-columns">
         <TrainingLane
           lane="review"
           :day="day"
@@ -411,18 +349,4 @@ watch(
     </template>
   </div>
   <GrowthHero v-if="section === 'today'" />
-  <Teleport to="body">
-    <Transition name="goal-scene">
-      <WeeklyGoalScene
-        v-if="goalEditing"
-        :mode="goalMode"
-        :categories="goalCategories"
-        :saving="goalSaving"
-        :error="goalError"
-        :existing="!!day?.weeklyGoal"
-        @cancel="closeGoal"
-        @confirm="saveGoal"
-      />
-    </Transition>
-  </Teleport>
 </template>

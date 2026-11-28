@@ -9,7 +9,7 @@ import CommandPalette from './components/CommandPalette.vue';
 import ConfirmDialog from './components/ConfirmDialog.vue';
 import { growth, growthNotice, growthError, startGrowth, dismissGrowthNotice } from './growth';
 import { astraSuggestion, checkAstraSuggestion, dismissAstraSuggestion } from './agent';
-import { loadSettings, loadJob, settings, job, toast, browserMode, dataRevision } from './api';
+import { loadSettings, loadJob, settings, job, toasts, dismissToast, browserMode, dataRevision } from './api';
 import { useSpringValues } from './motion';
 const route = useRoute();
 const accountScope = computed(() =>
@@ -99,6 +99,7 @@ onUnmounted(() => {
 </script>
 <template>
   <div class="app-shell">
+    <a class="skip-link" href="#main-content">跳到主要内容</a>
     <aside class="sidebar">
       <RouterLink to="/" class="brand"
         ><span class="brand-mark"><BookOpen :size="18" /></span
@@ -204,7 +205,7 @@ onUnmounted(() => {
           /></RouterLink>
         </div>
       </header>
-      <main>
+      <main id="main-content" tabindex="-1">
         <p v-if="!initialized" role="status">正在打开训练空间…</p>
         <div v-if="initError" class="alert error">
           {{ browserMode ? '无法打开浏览器错题库：' : '无法连接本地服务：' }}{{ initError }}
@@ -257,10 +258,14 @@ onUnmounted(() => {
         <p v-if="growthError" class="error" role="alert">{{ growthError }}</p>
         <RouterLink to="/growth">查看成长收藏 <ArrowUpRight :size="14" /></RouterLink></aside
     ></Transition>
-    <Transition name="notice"
-      ><div v-if="toast" class="toast" role="status">
-        <Check :size="17" />{{ toast
-        }}<button class="icon-button" aria-label="关闭通知" @click="toast = ''"><X :size="15" /></button></div
-    ></Transition>
+    <div class="toast-stack">
+      <TransitionGroup name="notice">
+        <div v-for="t in toasts" :key="t.id" class="toast" role="status">
+          <Check :size="17" />{{ t.text
+          }}<button class="icon-button" aria-label="关闭通知" @click="dismissToast(t.id)">
+            <X :size="15" /></button>
+        </div>
+      </TransitionGroup>
+    </div>
   </div>
 </template>

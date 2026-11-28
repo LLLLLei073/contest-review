@@ -34,7 +34,8 @@ test('knowledge filters include personal associations and preserve the reading c
   await page.getByRole('button', { name: '清空筛选', exact: true }).click();
   await page.getByLabel('算法领域').selectOption('数据结构');
   await query.fill('数据结构');
-  await expect(directory.getByRole('link')).toHaveCount(2);
+  // 数据结构领域现有 5 张卡（二分/线段树/单调栈/ST 表/堆），目录全部命中。
+  await expect(directory.getByRole('link')).toHaveCount(5);
   await directory.getByRole('link', { name: /线段树/ }).click();
   await expect(page.getByRole('article', { name: '知识正文' })).toContainText('线段树');
   await expect(query).toHaveValue('数据结构');
@@ -52,7 +53,7 @@ test('knowledge filters include personal associations and preserve the reading c
   await expect(query).toHaveValue('');
   await expect(page.getByLabel('算法领域')).toHaveValue('all');
   await expect(page.getByLabel('经验状态')).toHaveValue('all');
-  await expect(directory.getByRole('link')).toHaveCount(14);
+  await expect(directory.getByRole('link')).toHaveCount(40);
   await expect(experiences).toHaveCount(4);
 });
 
@@ -73,7 +74,7 @@ test('knowledge reading connects lessons, practice and exact experience sources'
   );
   await expect(article.getByRole('link', { name: '查看学习路径 →', exact: true })).toHaveAttribute(
     'href',
-    /view=path/,
+    /view=plan/,
   );
   await page.screenshot({ path: info.outputPath('knowledge-desktop.png'), fullPage: true });
   await page.screenshot({ path: info.outputPath('knowledge-desktop-viewport.png') });
@@ -90,23 +91,23 @@ test('knowledge reading connects lessons, practice and exact experience sources'
   await page.getByRole('navigation', { name: '知识目录' }).locator('a[href*="card=simulation"]').click();
   await expect(article.getByRole('heading', { name: '后续知识', exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: '知识图谱', exact: true }).click();
-  let table = page.getByRole('table');
-  await table.getByRole('link', { name: '边界笔记', exact: true }).click();
+  await page.getByRole('button', { name: '技能树', exact: true }).click();
+  await expect(page.locator('.skill-level-row')).toHaveCount(7);
+  await expect(page.locator('.skill-node-card')).toHaveCount(40);
+  await expect(page.locator('.skill-level-row').first()).toContainText('实现与模拟');
+  // 经验卡草稿保护：经验路由间切换后回到边界笔记，未保存编辑仍在。
+  await page.goto(target(pages, '/knowledge?experience=' + cards.boundary));
   await expect(page.getByRole('button', { name: '知识与经验', exact: true })).toHaveClass(/active/);
   await expect(page.locator('#experience-editor').getByLabel('标题', { exact: true })).toHaveValue(
     '边界笔记',
   );
   await page.locator('#experience-editor').getByLabel('标题', { exact: true }).fill('边界笔记 · 未保存编辑');
-  await page.getByRole('button', { name: '知识图谱', exact: true }).click();
-  table = page.getByRole('table');
-  await table.getByRole('link', { name: '窗口笔记', exact: true }).click();
+  await page.goto(target(pages, '/knowledge?experience=' + cards.window));
   await expect(page.locator('#experience-editor').getByLabel('标题', { exact: true })).toHaveValue(
     '窗口笔记',
   );
   await expect(page).toHaveURL(new RegExp('experience=' + cards.window));
-  await page.getByRole('button', { name: '知识图谱', exact: true }).click();
-  await page.getByRole('table').getByRole('link', { name: '边界笔记', exact: true }).click();
+  await page.goto(target(pages, '/knowledge?experience=' + cards.boundary));
   await expect(page.locator('#experience-editor').getByLabel('标题', { exact: true })).toHaveValue(
     '边界笔记 · 未保存编辑',
   );

@@ -257,7 +257,7 @@ onBeforeUnmount(() => {
       <div v-else-if="workflow.status === 'completed'" class="alert">
         <strong>本次引导已结束</strong>
         <p>笔记保存、独立重做与迁移验证分别记录。完成引导不会自动提高掌握度。</p>
-        <RouterLink to="/?view=path">查看学习路径与未来计划 →</RouterLink>
+        <RouterLink to="/?view=plan">查看学习路径与未来计划 →</RouterLink>
       </div>
       <details v-if="workflow.evidence.length">
         <summary>公开依据与待验证假设 · {{ workflow.evidence.length }} 条</summary>

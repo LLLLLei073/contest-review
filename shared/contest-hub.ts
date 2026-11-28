@@ -107,6 +107,20 @@ export class ContestHub {
     await this.persist();
     return this.binding();
   }
+  /**
+   * 直接同步当前 XCPC 选手的比赛资料（与「一键复盘」中的同步阶段同源）。
+   * 绑定后档案不会自动更新，这里提供独立入口。
+   */
+  async syncPlayer() {
+    const key = this.active();
+    if (!key) throw new Error('请先绑定 XCPC 选手');
+    if (this.isBusy()) throw new Error('请等待当前任务完成');
+    const player = await this.fetchPlayer(key);
+    const tiers = await this.xcpc.contestTiers().catch(() => new Map<string, string>());
+    this.savePlayer(player, tiers);
+    await this.persist();
+    return { key, contests: player.history.length, binding: this.binding() };
+  }
   setMode(mode: 'official' | 'all') {
     this.store.setSetting('xcpc-mode', mode);
   }
@@ -208,6 +222,9 @@ export class ContestHub {
     return this.getReport(slug);
   }
   private async refreshReport(key: string, slug: string) {
+    // 本地没有该场比赛时先刷新选手档案（旧快照可能缺这场比赛），消除死路。
+    if (!this.store.externalGet<XcpcHistory>('xcpc:' + key, 'history:' + slug))
+      await this.fetchPlayer(key).catch(() => {});
     const detail = await this.xcpc.contest(slug);
     if (detail.slug !== slug) throw new Error('XCPC 比赛编号不一致');
     const team = detail.teams.find((t) => t.members.some((m) => m.key === key));

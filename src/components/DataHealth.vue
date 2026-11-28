@@ -66,7 +66,7 @@ watch(dataRevision, load);
         >修复 CF 提交与目录 →</RouterLink
       ><RouterLink v-if="health.atcoder.handle" to="/settings?view=sync&platform=atcoder"
         >修复 AtCoder 提交与目录 →</RouterLink
-      ><RouterLink to="/?view=path">查看算法版本与规划偏好 →</RouterLink>
+      ><RouterLink to="/?view=plan">查看算法版本与规划偏好 →</RouterLink>
     </div>
   </section>
   <button class="small-button" @click="load">刷新健康状态</button>

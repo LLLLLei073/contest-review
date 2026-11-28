@@ -1,4 +1,21 @@
 export function learningReply(system: string, data: Record<string, unknown>) {
+  // 模板 AI 审核：内容带 REJECT_ME 标记时驳回并给出修改建议，其余通过。
+  if (data.task === 'template-review') {
+    const content = String(data.content ?? '');
+    if (content.includes('REJECT_ME'))
+      return {
+        verdict: 'rejected',
+        explanation: '审核未通过：当前内容还不是一个可复用的模板。',
+        problems: ['正文中包含占位标记 REJECT_ME，没有可编译的模板代码。'],
+        suggestions: ['替换为该知识点的标准模板代码，并补一句适用条件与复杂度说明。'],
+      };
+    return {
+      verdict: 'approved',
+      explanation: '审核通过：模板实现与所关联知识点一致，可直接复用。',
+      problems: [],
+      suggestions: [],
+    };
+  }
   if ('constraints' in data && 'selected' in data)
     return { reason: '依据复盘证据、周目标与预算，解释已校验的本地规划结果。' };
   if ('metrics' in data && 'month' in data)
