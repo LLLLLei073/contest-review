@@ -56,6 +56,16 @@ import {
   type LuoguClientLike,
 } from '../shared/luogu.js';
 import { buildInsights } from '../shared/insights.js';
+import {
+  ACM_CONFIG_NAMESPACE,
+  ACM_CONFIG_KEY,
+  acmConfigSchema,
+  acmSettingsView,
+  maskAcmToken,
+  validateAcmUrl,
+  syncJudgeDataWith,
+  type AcmConfig,
+} from '../shared/acm-bridge.js';
 
 export async function buildApp(
   store: Store,
@@ -70,6 +80,7 @@ export async function buildApp(
     luogu?: LuoguClientLike;
     aiFetch?: FetchLike;
     pageFetch?: PageFetchLike;
+    acmFetch?: typeof fetch;
   } = {},
 ) {
   const app = Fastify({ logger: options.logger ?? false, bodyLimit: 100 * 1024 * 1024 });
@@ -190,8 +201,25 @@ export async function buildApp(
       )
     : null;
   automatic?.start();
+  // AcM 联动周期同步：10 分钟一次，配置关闭或任一同步运行中则跳过。
+  let acmTimer: ReturnType<typeof setInterval> | null = null;
+  const acmTick = async () => {
+    const config = acmConfig();
+    if (!config?.syncEnabled || !store.active()) return;
+    if (sync.running || analysis.running || hub.isBusy() || !!atcoder.running || !!luogu.running) return;
+    try {
+      await syncJudgeDataWith(store, config, options.acmFetch ?? fetch);
+    } catch {
+      /* 静默：状态页会显示 lastError 语义（游标未推进），60s 后重试由下一轮承担 */
+    }
+  };
+  if (!options.desktop) {
+    acmTimer = setInterval(() => void acmTick(), 600000);
+    acmTimer.unref();
+  }
   app.addHook('onClose', async () => {
     automatic?.stop();
+    if (acmTimer) clearInterval(acmTimer);
   });
   app.get('/api/training/continuations', async () => trainingContinuations(store));
   app.get('/api/backup/summary', async () => backupSummary(store.backup()));
@@ -227,6 +255,67 @@ export async function buildApp(
     return { mode: hub.mode() };
   });
   app.get('/api/ai/settings', async () => aiSettingsView(aiConfig()));
+  // —— AcM 本地测评机联动 ——
+  const acmConfig = (): AcmConfig | null => {
+    const raw = store.externalGet(ACM_CONFIG_NAMESPACE, ACM_CONFIG_KEY);
+    if (!raw) return null;
+    const parsed = acmConfigSchema.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+  };
+  const acmLastSync = () =>
+    store.externalGet<{ lastSyncAt: string | null; lastIngested?: number }>(
+      ACM_CONFIG_NAMESPACE,
+      'cursor',
+    );
+  app.get('/api/acm/settings', async () => acmSettingsView(acmConfig()));
+  app.put('/api/acm/settings', async (req) => {
+    const body = z
+      .object({
+        url: z.string().trim().max(200),
+        token: z.string().trim().max(300).default(''),
+        syncEnabled: z.boolean().default(false),
+      })
+      .parse(req.body);
+    const config = acmConfigSchema.parse({
+      url: body.url,
+      // 令牌 masked round-trip：回显值原样提交时保留真实令牌。
+      token: body.token === (acmConfig() ? maskAcmToken(acmConfig()!.token) : '') ? (acmConfig()?.token ?? '') : body.token,
+      syncEnabled: body.syncEnabled,
+    });
+    validateAcmUrl(config.url);
+    store.externalPut(ACM_CONFIG_NAMESPACE, ACM_CONFIG_KEY, config);
+    return acmSettingsView(config);
+  });
+  app.get('/api/acm/status', async () => {
+    const config = acmConfig();
+    const cursor = acmLastSync();
+    return acmSettingsView(config, {
+      connected: false,
+      lastSyncAt: cursor?.lastSyncAt ?? null,
+      lastIngested: cursor?.lastIngested ?? 0,
+    });
+  });
+  app.post('/api/acm/sync', async () => {
+    const config = acmConfig();
+    if (!config) throw new Error('请先在设置中填写测评机地址与令牌');
+    const outcome = await syncJudgeDataWith(store, config, options.acmFetch ?? fetch);
+    return { ...outcome, ...acmSettingsView(config) };
+  });
+  // 自动发现：探测本机常见 AcM 端口的 healthz，找到即回填地址（不自动保存）。
+  app.get('/api/acm/discover', async () => {
+    const ports = [27123, 27124];
+    const probe = options.acmFetch ?? fetch;
+    for (const port of ports) {
+      const url = `http://127.0.0.1:${port}`;
+      try {
+        const res = await probe(`${url}/healthz`, { signal: AbortSignal.timeout(2000) });
+        if (res.ok) return { found: true, url };
+      } catch {
+        /* 端口未开，继续探测 */
+      }
+    }
+    return { found: false };
+  });
   app.post('/api/ai/models', async (req) => listAiModels(req.body, aiConfig(), options.aiFetch));
   app.put('/api/ai/settings', async (req) => {
     const body = z
@@ -575,6 +664,7 @@ export async function buildApp(
     if (!detail) throw new Error('题目不存在');
     const submission = detail.submissions.find((s) => s.id === submissionId);
     if (!submission) throw new Error('该提交不属于此题目');
+    if (submission.source === 'acm') throw new Error('AcM 本地判题的提交没有可抓取的平台源码');
     const code = await fetchSubmissionCode(
       options.pageFetch ?? (fetch as unknown as PageFetchLike),
       submission,

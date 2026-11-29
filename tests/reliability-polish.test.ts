@@ -73,7 +73,7 @@ test('automatic backup deduplicates across restarts, defers busy work and rotate
       .filter((n) => n.startsWith('automatic-'))
       .at(-1)!;
     const saved = JSON.parse(readFileSync(join(service.directory, file), 'utf8'));
-    assert.equal(saved.version, 12);
+    assert.equal(saved.version, 13);
     assert.deepEqual(backupSummary(saved).profiles, ['backup_test']);
     service.configure(false);
     store.restore(saved);

@@ -87,6 +87,9 @@ const newDone = computed(() => props.day?.newProblems.filter((task) => task.comp
         <RouterLink :to="'/problems/' + encodeURIComponent(task.key)" class="text-link"
           >{{ task.phase === 'reflection' ? '写复盘' : '查看笔记' }} <ArrowRight :size="13"
         /></RouterLink>
+        <span v-if="task.acmRedo" class="badge mastered" title="AcM 本地测评机当日报了 AC，可直接记录独立完成"
+          >AcM 已判 AC</span
+        >
         <button
           v-if="task.phase === 'evaluation' || (!task.completed && task.phase !== 'reflection')"
           class="small-button"

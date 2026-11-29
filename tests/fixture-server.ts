@@ -98,7 +98,46 @@ const cf: CFClient = {
 };
 const dir = mkdtempSync(join(tmpdir(), 'contest-review-e2e-'));
 let astraFailureSeen = false;
+// AcM judge-data 桩：固定一份判题记录（含一条 AC），供联动 e2e 使用。
+const judgeDataStub = async (url: string) => {
+  const since = new URL(url).searchParams.get('since');
+  if (since)
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ generatedAt: new Date().toISOString(), problems: [], recent: [] }),
+    };
+  return {
+    ok: true,
+    status: 200,
+    json: async () => ({
+      generatedAt: new Date().toISOString(),
+      problems: [
+        {
+          problemId: 'acm-1',
+          title: 'Two Screens（CF2000A）',
+          cfKey: '2000:A',
+          submissions: 3,
+          acCount: 1,
+          lastAcAt: new Date().toISOString(),
+          lastStatus: 'AC',
+        },
+      ],
+      recent: [
+        {
+          id: 'acm-sub-1',
+          problemId: 'acm-1',
+          title: 'Two Screens（CF2000A）',
+          status: 'AC',
+          createdAt: new Date().toISOString(),
+          cfKey: '2000:A',
+        },
+      ],
+    }),
+  };
+};
 const { app } = await buildApp(new Store(join(dir, 'review.sqlite')), cf, {
+  acmFetch: judgeDataStub as unknown as typeof fetch,
   aiFetch: async (url, init) => {
     if (url.endsWith('/models'))
       return {

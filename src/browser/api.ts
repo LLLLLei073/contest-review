@@ -18,6 +18,15 @@ import { atcoderHandleSchema, atcoderProfile, atcoderNamespace } from '../../sha
 import { luoguUidSchema, luoguProfile } from '../../shared/luogu';
 import { buildInsights } from '../../shared/insights';
 import {
+  acmConfigSchema,
+  acmSettingsView,
+  maskAcmToken,
+  validateAcmUrl,
+  syncJudgeDataWith,
+  ACM_CONFIG_KEY,
+  ACM_CONFIG_NAMESPACE,
+} from '../../shared/acm-bridge';
+import {
   AiReviewer,
   aiConfigSchema,
   aiReviewInputSchema,
@@ -247,7 +256,37 @@ export async function browserApi<T>(path: string, body?: unknown, method = 'GET'
     else if (/^\/xcpc\/contests\/[^/]+\/review$/.test(route) && method === 'PUT')
       result = hub.saveReview(decodeURIComponent(route.split('/')[3]), contestReviewSchema.parse(body));
     else if (route === '/ai/settings' && method === 'GET') result = aiSettingsView(aiConfig());
-    else if (route === '/ai/models' && method === 'POST') result = await listAiModels(body, aiConfig());
+    else if (route === '/acm/settings' && method === 'GET') {
+      const raw = store.externalGet(ACM_CONFIG_NAMESPACE, ACM_CONFIG_KEY);
+      const parsed = raw ? acmConfigSchema.safeParse(raw) : null;
+      result = acmSettingsView(parsed && parsed.success ? parsed.data : null);
+    } else if (route === '/acm/settings' && method === 'PUT') {
+      const input = z
+        .object({
+          url: z.string().trim().max(200),
+          token: z.string().trim().max(300).default(''),
+          syncEnabled: z.boolean().default(false),
+        })
+        .parse(body);
+      const saved = store.externalGet(ACM_CONFIG_NAMESPACE, ACM_CONFIG_KEY);
+      const savedConfig = saved ? acmConfigSchema.safeParse(saved) : null;
+      const previous = savedConfig && savedConfig.success ? savedConfig.data : null;
+      const config = acmConfigSchema.parse({
+        url: input.url,
+        token: input.token === maskAcmToken(previous?.token ?? '') ? (previous?.token ?? '') : input.token,
+        syncEnabled: input.syncEnabled,
+      });
+      validateAcmUrl(config.url);
+      store.externalPut(ACM_CONFIG_NAMESPACE, ACM_CONFIG_KEY, config);
+      result = acmSettingsView(config);
+    } else if (route === '/acm/sync' && method === 'POST') {
+      const raw = store.externalGet(ACM_CONFIG_NAMESPACE, ACM_CONFIG_KEY);
+      const parsed = raw ? acmConfigSchema.safeParse(raw) : null;
+      if (!parsed || !parsed.success) throw new Error('请先在设置中填写测评机地址与令牌');
+      result = await syncJudgeDataWith(store, parsed.data, fetch);
+    } else if (route === '/acm/discover' && method === 'GET') {
+      result = { found: false };
+    } else if (route === '/ai/models' && method === 'POST') result = await listAiModels(body, aiConfig());
     else if (route === '/ai/settings' && method === 'PUT') {
       const input = z
         .object({

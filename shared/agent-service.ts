@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { createAgent, tool, modelCallLimitMiddleware } from 'langchain';
 import type { ToolRuntime } from '@langchain/core/tools';
 import { AIMessage, HumanMessage, type BaseMessage } from '@langchain/core/messages';
-import { CoreStore, localDay } from './core-store.js';
+import { CoreStore, localDay, problemKey } from './core-store.js';
+import type { CFSubmission } from './domain.js';
 import {
   AiReviewer,
   aiConfigSchema,
@@ -678,6 +679,31 @@ export class AgentService {
               month: z.string().regex(/^\d{4}-\d{2}$/),
               source: z.enum(['all', 'cf', 'atcoder']).default('all'),
             }),
+          },
+        ),
+        tool(
+          wrap('测评机数据', () => {
+            const subs = this.store
+              .all<CFSubmission>('submissions', this.store.active())
+              .filter((s) => s.source === 'acm')
+              .sort((a, b) => b.id - a.id)
+              .slice(0, 20);
+            if (!subs.length) return { message: '本地测评机（AcM）暂无判题记录' };
+            return {
+              count: subs.length,
+              records: subs.map((s) => ({
+                key: problemKey(s),
+                name: s.problem.name,
+                verdict: s.verdict ?? 'unknown',
+                time: new Date(s.creationTimeSeconds * 1000).toISOString(),
+              })),
+            };
+          }),
+          {
+            name: 'judge_snapshot',
+            description:
+              '读取本地测评机（AcM）最近 20 条真实判题记录（key/判定/时间），用于讲解重做情况。只读数据。',
+            schema: z.object({}),
           },
         ),
         tool(

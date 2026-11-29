@@ -114,7 +114,7 @@ function openAttempt(task: TrainingTask) {
   activeKey.value = activeKey.value === task.key ? '' : task.key;
   minutes.value = 0;
   note.value = '';
-  result.value = task.redoAccepted ? 'independent' : 'hint';
+  result.value = task.redoAccepted || task.acmRedo ? 'independent' : 'hint';
 }
 async function saveAttempt(key: string) {
   busy.value = true;

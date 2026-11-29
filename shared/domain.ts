@@ -71,7 +71,8 @@ export type ProblemRow = Problem & {
 };
 export interface CFSubmission {
   id: number;
-  source?: 'cf' | 'atcoder' | 'luogu';
+  /** 提交来源：cf=官方同步，atcoder/luogu=对应平台，acm=本地测评机真实判题。 */
+  source?: 'cf' | 'atcoder' | 'luogu' | 'acm';
   contestKey?: string;
   contestId?: number;
   creationTimeSeconds: number;

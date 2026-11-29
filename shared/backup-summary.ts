@@ -2,7 +2,7 @@ import { z } from 'zod';
 const envelope = z
   .object({
     format: z.literal('contest-review'),
-    version: z.number().int().min(1).max(12),
+    version: z.number().int().min(1).max(13),
     exportedAt: z.string().optional(),
     profiles: z.array(z.string()).max(10000),
     tables: z.record(z.string(), z.array(z.unknown())),

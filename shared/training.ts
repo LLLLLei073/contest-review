@@ -31,6 +31,8 @@ export interface TrainingTask {
   attempted: boolean;
   nextReview: string | null;
   recommendationReason?: string;
+  /** 本地测评机（AcM）当日报了 AC：评价时可一键记录独立完成。 */
+  acmRedo?: boolean;
 }
 export interface TrainingDay {
   date: string;

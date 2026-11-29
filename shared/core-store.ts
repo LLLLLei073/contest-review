@@ -1,5 +1,6 @@
 import { platformHealth } from './platform-health.js';
 import { z } from 'zod';
+import { ACM_CONFIG_NAMESPACE, ACM_CONFIG_KEY, acmConfigSchema } from './acm-bridge.js';
 import { allBattleRewards } from './battle-service.js';
 import { battleSessionSchema, validateBattle } from './battle-domain.js';
 import { battleSummarySchema } from './battle-summary.js';
@@ -104,7 +105,7 @@ export const tables = [
 export type Table = (typeof tables)[number];
 export const submissionSchema = z.object({
   id: z.number().int().positive(),
-  source: z.enum(['cf', 'atcoder', 'luogu']).optional(),
+  source: z.enum(['cf', 'atcoder', 'luogu', 'acm']).optional(),
   contestKey: z.string().optional(),
   contestId: z.number().int().positive().optional(),
   creationTimeSeconds: z.number().nonnegative(),
@@ -204,6 +205,7 @@ const backupSchema = z.object({
     z.literal(10),
     z.literal(11),
     z.literal(12),
+    z.literal(13),
   ]),
   exportedAt: z.string().datetime(),
   activeHandle: z.string(),
@@ -526,7 +528,33 @@ export class CoreStore {
       next.ignored = false;
       next.nextReview = new Date(Date.now() + 86400000).toISOString();
     }
-    if (action === 'complete' && !old.firstRedoAt) throw new Error('请先重做题目，再保存复盘');
+    if (action === 'complete' && !old.firstRedoAt) {
+      // AcM 本地测评桥：同日 AcM OK 提交本身就是重做证据，等同 firstRedoAt。
+      const hasAcmAcToday = this.all<CFSubmission>('submissions', h).some(
+        (s) =>
+          problemKey(s) === key &&
+          s.verdict === 'OK' &&
+          s.source === 'acm' &&
+          localDay(new Date(s.creationTimeSeconds * 1000)) === localDay(new Date()),
+      );
+      if (!hasAcmAcToday) throw new Error('请先重做题目，再保存复盘');
+    }
+    // AcM 本地测评桥：外部判题器想标记 mastered 时，仅当存在可核验的
+    // 同日 AcM OK 提交才接受（真实判题证据，不违背「AI/外部不代填掌握度」模型）。
+    if (action === 'complete' && review.status === 'mastered' && old.status !== 'mastered') {
+      const today = localDay(new Date());
+      const hasAcmAc = this.all<CFSubmission>('submissions', h).some(
+        (s) =>
+          problemKey(s) === key &&
+          s.verdict === 'OK' &&
+          s.source === 'acm' &&
+          localDay(new Date(s.creationTimeSeconds * 1000)) === today,
+      );
+      if (hasAcmAc) {
+        next.status = 'mastered';
+        if (!next.firstRedoAt) next.firstRedoAt = old.firstRedoAt ?? new Date().toISOString();
+      } else next.status = old.status;
+    }
     if (next.status === 'mastered') next.nextReview = null;
     if (next.status === 'reviewing' && !next.nextReview && !old.awaitingEvaluation && action !== 'complete')
       throw new Error('复习中的题目需要设置下次日期');
@@ -744,6 +772,82 @@ export class CoreStore {
         this.put('submissions', profile, String(s.id), s);
         if (failures.has(s.verdict ?? '') && !this.get('reviews', profile, key))
           this.put('reviews', profile, key, emptyReview());
+      }
+      for (const day of affected) this.reconcileAcceptedRedo(profile, day);
+    });
+  }
+  /**
+   * AcM 本地测评机的判题记录落库（source:'acm'，第四提交源）。
+   * 与 AtCoder/Luogu 同构：题目壳行 + 提交行按 id 幂等，AC 记录经
+   * reconcileAcceptedRedo 自然进入重做闭环（awaitingEvaluation → attempt）。
+   * 只落有 cfKey 的记录（与回解题对齐），AcM 自建题不进回解题库。
+   */
+  ingestAcm(profile: string, records: { id: string; cfKey: string; title: string; ac: boolean; submittedAt: number }[]) {
+    const normalized = z
+      .array(
+        z.object({
+          id: z.string().min(1).max(200),
+          cfKey: z.string().regex(/^\d+:[A-Za-z1-9]+$/),
+          title: z.string().min(1).max(300),
+          ac: z.boolean(),
+          submittedAt: z.number().int().positive(),
+        }),
+      )
+      .parse(records);
+    if (!normalized.length) return;
+    // AcM 提交 id 可能是非数字字符串，而 CFSubmission.id 需参与数值排序：
+    // 用确定性哈希折算成稳定正数，保证幂等与排序语义。
+    const numericId = (id: string) => {
+      let h = 2166136261;
+      for (let i = 0; i < id.length; i++) {
+        h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+      }
+      return (h >>> 0) || 1;
+    };
+    this.transaction(() => {
+      const affected = new Set<string>();
+      for (const r of normalized) {
+        const [contestId, index] = r.cfKey.split(':');
+        const existingId = this.externalGet<string>(`acm-id:${profile}`, r.id);
+        if (existingId) continue;
+        const key = `${contestId}:${index}`;
+        const old = this.get<Problem>('problems', profile, key);
+        this.put(
+          'problems',
+          profile,
+          key,
+          problemSchema.parse({
+            key,
+            source: 'cf',
+            contestId: Number(contestId),
+            index,
+            name: r.title || old?.name || key,
+            rating: old?.rating ?? null,
+            tags: old?.tags ?? [],
+            manual: false,
+            url: `https://codeforces.com/contest/${contestId}/problem/${index}`,
+          }),
+        );
+        this.put('submissions', profile, `acm-${r.id}`, {
+          id: numericId(r.id),
+          source: 'acm',
+          contestId: Number(contestId),
+          creationTimeSeconds: Math.floor(r.submittedAt / 1000),
+          problem: {
+            contestId: Number(contestId),
+            index,
+            name: r.title || key,
+            tags: [],
+            rating: old?.rating ?? undefined,
+          } as CFSubmission['problem'],
+          verdict: r.ac ? 'OK' : undefined,
+          programmingLanguage: 'AcM 本地判题',
+          author: { participantType: 'CONTESTANT' },
+        } satisfies CFSubmission);
+        // problems() 视图只显示 manual 或已有 review 的题——AcM 提交过的题进入错题库语义。
+        if (!this.get('reviews', profile, key)) this.put('reviews', profile, key, emptyReview());
+        this.externalPut(`acm-id:${profile}`, r.id, '1');
+        affected.add(localDay(new Date(r.submittedAt)));
       }
       for (const day of affected) this.reconcileAcceptedRedo(profile, day);
     });
@@ -1525,6 +1629,17 @@ export class CoreStore {
         )
         .map(problemKey),
     );
+    // 本地测评机（AcM）当日报了 AC 的题：评价任务显示一键证据入口。
+    const acmRedoToday = new Set(
+      submissions
+        .filter(
+          (s) =>
+            s.source === 'acm' &&
+            s.verdict === 'OK' &&
+            localDay(new Date(s.creationTimeSeconds * 1000)) === date,
+        )
+        .map(problemKey),
+    );
     const review: TrainingDay['review'] = plan.review.flatMap(({ key, kind, completedAt }) => {
       const p = byKey.get(key),
         r = this.review(h, key);
@@ -1533,6 +1648,7 @@ export class CoreStore {
       const attempted = attemptsToday.has(key);
       const needsReflection = r.firstReflectionRequired && !!r.firstRedoAt && !r.firstReflectionAt;
       const needsEvaluation = !!r.awaitingEvaluation;
+      const acmRedo = !!r.awaitingEvaluation && acmRedoToday.has(key);
       const phase = needsReflection
         ? 'reflection'
         : needsEvaluation
@@ -1554,6 +1670,7 @@ export class CoreStore {
           completed: !needsReflection && !needsEvaluation && (redoAccepted || attempted || !!completedAt),
           attempted,
           nextReview: r.nextReview,
+          ...(acmRedo ? { acmRedo: true } : {}),
         },
       ];
     });
@@ -1963,7 +2080,7 @@ export class CoreStore {
   backup() {
     return {
       format: 'contest-review',
-      version: 12,
+      version: 13,
       exportedAt: new Date().toISOString(),
       activeHandle: this.active(),
       profiles: [
@@ -2321,6 +2438,14 @@ export class CoreStore {
         }
         row.value = record;
       } else if (row.namespace === 'ai' && row.key === 'config') row.value = aiConfigSchema.parse(row.value);
+      else if (row.namespace === ACM_CONFIG_NAMESPACE && (row.key === ACM_CONFIG_KEY || row.key === 'cursor')) {
+        // AcM 联动：config 含令牌（与 AI key 同隐私级，随备份导出）；cursor 为同步游标。
+        if (row.key === ACM_CONFIG_KEY) row.value = acmConfigSchema.parse(row.value);
+        else
+          row.value = z
+            .object({ lastSyncAt: z.string().nullable(), lastIngested: z.number().int().nonnegative().optional(), localDay: z.string().optional() })
+            .parse(row.value);
+      }
       else if (row.namespace.startsWith('ai-review:')) {
         const owner = row.namespace.slice('ai-review:'.length),
           record = aiReviewRecordSchema.parse(row.value);

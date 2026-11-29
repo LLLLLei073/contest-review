@@ -200,11 +200,12 @@ export type PageFetchLike = (
 }>;
 
 export function submissionUrl(s: {
-  source?: 'cf' | 'atcoder' | 'luogu';
+  source?: 'cf' | 'atcoder' | 'luogu' | 'acm';
   contestId?: number;
   contestKey?: string;
   id: number;
 }): string {
+  if (s.source === 'acm') throw new Error('AcM 本地判题的提交没有平台源码页');
   if (s.source === 'luogu')
     throw new Error('洛谷提交源码需要登录后才能查看，请打开提交页面手动复制代码');
   if (s.source === 'atcoder') {

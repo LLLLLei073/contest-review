@@ -298,7 +298,7 @@ test('v12 backup restores battle rewards and rejects missing evidence, duplicate
     f.start();
     f.evaluate(f.accept().id);
     const backup = f.store.backup();
-    assert.equal(backup.version, 12);
+    assert.equal(backup.version, 13);
     restored.restore(backup);
     assert.deepEqual(allBattleRewards(restored, 'battle_tester'), allBattleRewards(f.store, 'battle_tester'));
     const bad = structuredClone(backup);

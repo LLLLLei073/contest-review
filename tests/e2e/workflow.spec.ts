@@ -89,7 +89,7 @@ test('complete local workflow with fixed Codeforces fixtures', async ({ page }, 
   const path = await download.path();
   const backup = JSON.parse(readFileSync(path!, 'utf8'));
   expect(backup.format).toBe('contest-review');
-  expect(backup.version).toBe(12);
+  expect(backup.version).toBe(13);
   expect(
     backup.tables.catalog_cache.filter((row: { profile: string }) => row.profile === 'review_tester'),
   ).toHaveLength(1);

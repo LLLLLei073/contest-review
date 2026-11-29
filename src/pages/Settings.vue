@@ -4,6 +4,7 @@ import { RefreshCw, Link2, ShieldCheck, ArrowRight, Search, DownloadCloud } from
 import { useSection } from '../sections';
 import DataHealth from '../components/DataHealth.vue';
 import AiConfiguration from '../components/settings/AiConfiguration.vue';
+import AcmBridge from '../components/settings/AcmBridge.vue';
 import AccountConnections from '../components/settings/AccountConnections.vue';
 import SyncStatus from '../components/settings/SyncStatus.vue';
 import BackupPanel from '../components/settings/BackupPanel.vue';
@@ -25,10 +26,14 @@ import type { SyncJob } from '../../shared/domain';
 const savedSection = sessionStorage.getItem('contest-review:settings-section');
 const savedPlatform = sessionStorage.getItem('contest-review:account-platform');
 const settingsSection = useSection(
-  ['accounts', 'sync', 'backup', 'ai', 'about'] as const,
+  ['accounts', 'sync', 'backup', 'ai', 'acm', 'about'] as const,
   'accounts',
   'view',
-  savedSection === 'sync' || savedSection === 'backup' || savedSection === 'ai' || savedSection === 'about'
+  savedSection === 'sync' ||
+    savedSection === 'backup' ||
+    savedSection === 'ai' ||
+    savedSection === 'acm' ||
+    savedSection === 'about'
     ? savedSection
     : 'accounts',
 );
@@ -349,6 +354,7 @@ async function sync(mode = 'incremental', resume = false) {
       备份与恢复
     </button>
     <button :class="{ active: settingsSection === 'ai' }" @click="settingsSection = 'ai'">AI 助手</button>
+    <button :class="{ active: settingsSection === 'acm' }" @click="settingsSection = 'acm'">测评机联动</button>
     <button :class="{ active: settingsSection === 'about' }" @click="settingsSection = 'about'">检查更新</button>
   </nav>
   <nav v-show="settingsSection === 'accounts'" class="content-switcher sub-switcher" aria-label="账号平台">
@@ -754,6 +760,7 @@ async function sync(mode = 'incremental', resume = false) {
         <div v-show="settingsSection === 'ai'">
           <AiConfiguration :visible="settingsSection === 'ai'" />
         </div>
+        <AcmBridge v-if="settingsSection === 'acm'" :visible="settingsSection === 'acm'" />
         <section v-if="settingsSection === 'about'" class="panel settings-card">
           <div class="section-head">
             <div class="section-title">
