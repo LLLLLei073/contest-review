@@ -57,7 +57,7 @@ async function run(service: AgentService, id: string, message = '你好', reques
   for await (const e of service.run({ sessionId: id, message, requestId })) events.push(e);
   return events;
 }
-test('LangChain tool loop, persona, request deduplication and account isolation', async () => {
+test('ReAct tool loop, persona, request deduplication and account isolation', async () => {
   const f = fixture((b) =>
     b.messages.at(-1)?.role === 'tool'
       ? { role: 'assistant', content: '已根据真实证据查询学习进度。' }

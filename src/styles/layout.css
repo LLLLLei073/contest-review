@@ -2394,23 +2394,6 @@ svg {
 .daily-actions .small-button {
   margin-left: auto;
 }
-.daily-attempt {
-  margin-top: 16px;
-  padding: 15px;
-  border-radius: 8px;
-  background: var(--paper);
-  display: grid;
-  grid-template-columns: 1fr 100px;
-  gap: 10px;
-}
-.daily-attempt label {
-  font-size: 10px;
-  gap: 3px;
-}
-.daily-attempt input[aria-label='补充笔记'] {
-  grid-column: 1 / -1;
-  width: 100%;
-}
 .daily-footnote {
   color: var(--muted);
   font-size: var(--text-xs);
@@ -2726,7 +2709,7 @@ button:not(:disabled):not(.contest-item):active,
   transform: scale(0.94);
   opacity: 0;
 }
-.daily-attempt {
+.attempt-form {
   border: 1px solid var(--line);
   animation: motion-open var(--motion-standard) var(--motion-out) both;
 }
@@ -3186,6 +3169,18 @@ details[open] > :not(summary) {
   background: var(--surface-raised);
   box-shadow: none;
 }
+/* 数据中心两页共用的子视图切换条：链接复用按钮的激活态排版。 */
+.data-center-tabs a {
+  border-radius: 6px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.data-center-tabs a.active,
+.data-center-tabs a[aria-current='page'] {
+  background: var(--paper);
+  color: var(--green-dark);
+  box-shadow: 0 1px 5px color-mix(in srgb, var(--shadow-color) 7%, transparent);
+}
 
 .daily-tools {
   display: grid;
@@ -3403,17 +3398,6 @@ details[open] > :not(summary) {
   display: inline;
   margin-right: 12px;
 }
-.statistics-ai-actions {
-  display: inline-block;
-  font-size: var(--text-sm);
-  color: var(--green);
-}
-.statistics-ai-actions summary {
-  cursor: pointer;
-}
-.statistics-ai-actions .button-row {
-  margin-top: 8px;
-}
 .mastery-display-switch {
   display: none;
 }
@@ -3469,6 +3453,60 @@ details[open] > :not(summary) {
 }
 .statistics-weekly {
   order: 4;
+}
+.statistics-weekplan {
+  order: 5;
+  padding: 22px 25px;
+}
+.statistics-weekplan .section-head {
+  margin-bottom: 12px;
+}
+.weekplan-row {
+  display: grid;
+  grid-template-columns: 48px 64px 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+}
+.weekplan-row strong {
+  font-variant-numeric: tabular-nums;
+}
+.statistics-upcoming {
+  order: 6;
+  padding: 22px 25px;
+}
+.statistics-upcoming .section-head {
+  margin-bottom: 12px;
+}
+.upcoming-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.upcoming-chart .chart-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 34px;
+}
+.upcoming-chart .bar-stack {
+  display: flex;
+  align-items: flex-end;
+  height: 120px;
+}
+.upcoming-chart .due-bar {
+  width: 100%;
+  min-width: 22px;
+  background: var(--accent-soft);
+  border-radius: 4px 4px 0 0;
+}
+.upcoming-chart .chart-label {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
 }
 .statistics-history {
   order: 3;

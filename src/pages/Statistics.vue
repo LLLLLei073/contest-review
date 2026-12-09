@@ -6,15 +6,15 @@ import type { WeeklyGoal } from '../../shared/weekly';
 import { useSection } from '../sections';
 import { useLearningState } from '../learningState';
 import BattleStatistics from '../components/BattleStatistics.vue';
+import DataCenterTabs from '../components/DataCenterTabs.vue';
 const LearningActivity = defineAsyncComponent(() => import('../components/LearningActivity.vue'));
-const PlanningWorkspace = defineAsyncComponent(() => import('../components/training/PlanningWorkspace.vue'));
 import MonthlyReport from '../components/MonthlyReport.vue';
 const stats = ref<Statistics | null>(null),
   error = ref(''),
   loading = ref(true);
 const source = useSection(['all', 'cf', 'atcoder', 'luogu'] as const, 'all', 'source');
 const activeSection = useSection(
-  ['overview', 'monthly', 'activity', 'diagnosis', 'knowledge', 'battles'] as const,
+  ['overview', 'monthly', 'activity', 'diagnosis', 'battles'] as const,
   'overview',
 );
 const activityPart = useSection(['records', 'distribution', 'reasons'] as const, 'records', 'chart');
@@ -34,10 +34,27 @@ const weekly = ref<{
   coverage: Record<string, number>;
 } | null>(null);
 const reasonTrend = ref<{ week: string; samples: number; reasons: { name: string; count: number }[] }[]>([]);
+const upcoming = ref<{ date: string; count: number }[]>([]);
+const upcomingMax = computed(() => Math.max(1, ...upcoming.value.map((d) => d.count)));
 let alive = true;
 const maximum = computed(() =>
   Math.max(1, ...(stats.value?.trend.map((t) => t.independent + t.hint + t.failed) || [])),
 );
+// 本周（近 7 天）计划 vs 实际：dailyTraining 已记录每日安排与完成，前端聚合即可。
+const weekTotals = computed(() => {
+  const days = stats.value?.dailyTraining.slice(-7) ?? [];
+  return days.reduce(
+    (acc, d) => ({
+      assigned: acc.assigned + d.reviewAssigned + d.newAssigned,
+      completed: acc.completed + d.reviewCompleted + d.newCompleted,
+      reviewAssigned: acc.reviewAssigned + d.reviewAssigned,
+      reviewCompleted: acc.reviewCompleted + d.reviewCompleted,
+      newAssigned: acc.newAssigned + d.newAssigned,
+      newCompleted: acc.newCompleted + d.newCompleted,
+    }),
+    { assigned: 0, completed: 0, reviewAssigned: 0, reviewCompleted: 0, newAssigned: 0, newCompleted: 0 },
+  );
+});
 let loadSerial = 0;
 async function load() {
   const serial = ++loadSerial;
@@ -66,6 +83,11 @@ async function load() {
     stats.value = next;
     if (overview) {
       if (extra) weekly.value = extra as NonNullable<typeof weekly.value>;
+      void api<{ days: typeof upcoming.value }>('/training/upcoming')
+        .then((next) => {
+          if (alive && serial === loadSerial) upcoming.value = next.days;
+        })
+        .catch(() => {});
     } else if (extra) reasonTrend.value = extra as typeof reasonTrend.value;
   } catch (e) {
     if (alive && serial === loadSerial) error.value = (e as Error).message;
@@ -83,13 +105,6 @@ onBeforeUnmount(() => {
     <div>
       <div class="eyebrow">PROGRESS, NOT PERFECTION</div>
       <h1>训练统计</h1>
-      <details class="statistics-ai-actions">
-        <summary>AI 分析</summary>
-        <div class="button-row">
-          <RouterLink to="/companion">请星澪分析学习进展</RouterLink>
-          <RouterLink to="/statistics?view=diagnosis">生成 AI 学情诊断</RouterLink>
-        </div>
-      </details>
       <p>找到反复出现的问题，让下一次练习更有方向。</p>
     </div>
     <div class="contest-filter statistics-source">
@@ -105,6 +120,7 @@ onBeforeUnmount(() => {
     </div>
   </div>
   <div v-if="error" class="alert error" role="alert">{{ error }}</div>
+  <DataCenterTabs />
   <nav class="content-switcher" aria-label="训练统计内容">
     <button
       v-for="item in [
@@ -112,7 +128,6 @@ onBeforeUnmount(() => {
         { id: 'monthly', label: '月度报告' },
         { id: 'activity', label: '练习趋势' },
         { id: 'diagnosis', label: '学情诊断' },
-        { id: 'knowledge', label: '知识状态' },
         { id: 'battles', label: '连战记录' },
       ]"
       :key="item.id"
@@ -146,7 +161,6 @@ onBeforeUnmount(() => {
     :session="learning"
   />
   <MonthlyReport v-if="activeSection === 'monthly'" :source="source" />
-  <PlanningWorkspace v-if="activeSection === 'knowledge'" mode="knowledge" />
   <div v-show="activeSection === 'overview' || activeSection === 'activity'">
     <button v-if="error" @click="load">重试统计</button>
     <div v-if="loading" class="quiet-empty" role="status">正在读取训练统计…</div>
@@ -181,7 +195,7 @@ onBeforeUnmount(() => {
           <div>
             <span class="eyebrow">ROOT CAUSE</span>
             <h2>错因改进趋势</h2>
-            <p>按保存复盘时的错因快照归集；旧复盘只计入“错因与算法分布”。</p>
+            <p>按保存复盘时的错因快照归集；旧复盘只计入“错因与算法分布”。高频错因已按题型亲和度加权今日推荐选题。</p>
           </div>
         </div>
         <div v-if="!reasonTrend.length" class="quiet-empty">新保存的错因将在这里形成每周记录。</div>
@@ -218,9 +232,68 @@ onBeforeUnmount(() => {
           {{ stats.dailyTraining.at(-1)?.newAssigned ?? 0 }}</span
         >
       </div>
+      <section v-show="activeSection === 'overview'" class="panel statistics-weekplan">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">PLAN VS ACTUAL</span>
+            <h2>本周计划 vs 实际</h2>
+          </div>
+        </div>
+        <p v-if="!weekTotals.assigned" class="quiet-empty">最近 7 天还没有已安排的题单记录。</p>
+        <template v-else>
+          <div class="weekplan-row">
+            <span>复习</span>
+            <strong>{{ weekTotals.reviewCompleted }}/{{ weekTotals.reviewAssigned }}</strong>
+            <span class="history-progress" aria-hidden="true"
+              ><i
+                :style="{
+                  transform: `scaleX(${weekTotals.reviewCompleted / Math.max(1, weekTotals.reviewAssigned)})`,
+                }"
+              ></i
+            ></span>
+          </div>
+          <div class="weekplan-row">
+            <span>新知</span>
+            <strong>{{ weekTotals.newCompleted }}/{{ weekTotals.newAssigned }}</strong>
+            <span class="history-progress" aria-hidden="true"
+              ><i
+                :style="{
+                  transform: `scaleX(${weekTotals.newCompleted / Math.max(1, weekTotals.newAssigned)})`,
+                }"
+              ></i
+            ></span>
+          </div>
+          <p class="chart-caption">按最近 7 天题单聚合；完成口径与「最近 14 天题单」一致。</p>
+        </template>
+      </section>
+      <section v-show="activeSection === 'overview'" class="panel statistics-upcoming">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">REVIEW QUEUE</span>
+            <h2>复习队列</h2>
+          </div>
+        </div>
+        <p v-if="!upcoming.some((d) => d.count)" class="quiet-empty">未来两周没有排定的复习。</p>
+        <div v-else class="upcoming-chart" role="img" aria-label="未来两周到期复习分布柱状图">
+          <div v-for="(item, index) in upcoming" :key="item.date" class="chart-column">
+            <span class="chart-value">{{ item.count || '' }}</span>
+            <div class="bar-area">
+              <div class="bar-stack">
+                <div
+                  class="due-bar"
+                  :style="{ height: (item.count / upcomingMax) * 120 + 'px' }"
+                  :title="`${index === 0 ? '已到期' : item.date}：${item.count} 题到期复习`"
+                ></div>
+              </div>
+            </div>
+            <span class="chart-label">{{ index === 0 ? '到期' : item.date.slice(5).replace('-', '/') }}</span>
+          </div>
+        </div>
+        <p class="chart-caption">首栏为已到期与今天到期的复习；间隔复习按复盘进度自动排期。</p>
+      </section>
       <section v-show="activeSection === 'overview'" class="panel statistics-mastery">
         <h2>学习诊断</h2>
-        <p>训练统计关注复习与独立重做；平台成绩、能力雷达和样本数集中在数据总览。</p>
+        <p>训练统计关注复习与独立重做；平台成绩、能力雷达和样本数集中在数据中心。</p>
         <div class="button-row">
           <RouterLink :to="'/insights?source=' + source + '#mastery'">查看算法领域掌握度 →</RouterLink
           ><button @click="activeSection = 'diagnosis'">查看学情诊断</button>

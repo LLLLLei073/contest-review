@@ -1,8 +1,17 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { Search, ArrowUpRight, X } from 'lucide-vue-next';
 import { navigation, quickActions } from '../navigation';
+import { api } from '../api';
+
+interface PaletteItem {
+  id: string;
+  label: string;
+  caption: string;
+  to: string;
+  group: string;
+}
 
 const router = useRouter();
 const dialog = ref<HTMLDialogElement>();
@@ -11,15 +20,79 @@ const query = ref('');
 const selected = ref(0);
 let returnFocus: HTMLElement | null = null;
 const commands = [...navigation, ...quickActions];
-const matches = computed(() =>
-  commands
-    .filter((item) =>
-      `${item.label} ${item.caption}`.toLocaleLowerCase().includes(query.value.trim().toLocaleLowerCase()),
-    )
+// 动态结果：题目与知识点（输入防抖 250ms 后检索，随输随搜）。
+const problemMatches = ref<{ key: string; name: string; rating: number | null }[]>([]);
+const knowledgeMatches = ref<{ id: string; title: string; excerpt: string }[]>([]);
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+let searchSerial = 0;
+
+const matches = computed<PaletteItem[]>(() => {
+  const q = query.value.trim().toLocaleLowerCase();
+  const statics: PaletteItem[] = commands
+    .filter((item) => `${item.label} ${item.caption}`.toLocaleLowerCase().includes(q))
     .sort(
       (a, b) => Number(b.label.includes(query.value.trim())) - Number(a.label.includes(query.value.trim())),
-    ),
-);
+    )
+    .map((item) => ({ id: item.to, label: item.label, caption: item.caption, to: item.to, group: '页面与操作' }));
+  return [
+    ...statics,
+    ...problemMatches.value.map((p) => ({
+      id: 'problem:' + p.key,
+      label: p.name,
+      caption: `${p.key}${p.rating ? ` · ${p.rating}` : ''}`,
+      to: '/problems/' + encodeURIComponent(p.key),
+      group: '题目',
+    })),
+    ...knowledgeMatches.value.map((k) => ({
+      id: 'knowledge:' + k.id,
+      label: k.title,
+      caption: k.excerpt.replace(/\s+/g, ' ').slice(0, 60),
+      to: '/knowledge?card=' + k.id,
+      group: '知识点',
+    })),
+  ];
+});
+const grouped = computed(() => {
+  const order = ['页面与操作', '题目', '知识点'];
+  return order
+    .map((name) => ({
+      name,
+      items: matches.value
+        .map((item, index) => ({ item, index }))
+        .filter(({ item }) => item.group === name),
+    }))
+    .filter((group) => group.items.length);
+});
+
+watch(query, (value) => {
+  selected.value = 0;
+  clearTimeout(searchTimer);
+  const term = value.trim();
+  if (!term) {
+    problemMatches.value = [];
+    knowledgeMatches.value = [];
+    return;
+  }
+  const serial = ++searchSerial;
+  searchTimer = setTimeout(async () => {
+    try {
+      const next = await api<{ items: { key: string; name: string; rating: number | null }[] }>(
+        `/problems?q=${encodeURIComponent(term)}&size=8`,
+      );
+      if (serial === searchSerial) problemMatches.value = next.items;
+    } catch {
+      if (serial === searchSerial) problemMatches.value = [];
+    }
+    try {
+      const next = await api<{ id: string; title: string; excerpt: string }[]>('/learning/search', {
+        query: term,
+      });
+      if (serial === searchSerial) knowledgeMatches.value = next.slice(0, 4);
+    } catch {
+      if (serial === searchSerial) knowledgeMatches.value = [];
+    }
+  }, 250);
+});
 
 async function open() {
   if (dialog.value?.open) return;
@@ -75,10 +148,10 @@ function shortcut(event: KeyboardEvent) {
 onMounted(() => window.addEventListener('keydown', shortcut));
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', shortcut);
+  clearTimeout(searchTimer);
   close();
 });
 </script>
-
 <template>
   <button
     class="command-trigger"
@@ -108,40 +181,41 @@ onBeforeUnmount(() => {
         <Search :size="19" /><input
           ref="search"
           v-model="query"
-          aria-label="搜索页面与操作"
+          aria-label="搜索页面、题目与知识点"
           role="combobox"
           aria-autocomplete="list"
           aria-expanded="true"
           aria-controls="command-results"
           :aria-activedescendant="matches.length ? `command-${selected}` : undefined"
-          placeholder="搜索题目入口、计划、备份…"
-          @input="selected = 0"
+          placeholder="搜索题目、知识点、页面入口…"
           @keydown="navigate"
         />
       </div>
-      <div id="command-results" class="command-results" role="listbox" aria-label="快捷操作结果">
-        <button
-          v-for="(item, index) in matches"
-          :id="`command-${index}`"
-          :key="item.to"
-          role="option"
-          :aria-selected="index === selected"
-          tabindex="-1"
-          @mousemove="selected = index"
-          @click="choose(index)"
-        >
-          <span
-            ><strong>{{ item.label }}</strong
-            ><small>{{ item.caption }}</small></span
-          ><ArrowUpRight :size="17" />
-        </button>
-        <p v-if="!matches.length" class="quiet-empty" role="status">没有匹配的操作，试试“复习”或“备份”。</p>
+      <div id="command-results" class="command-results" role="listbox" aria-label="搜索结果">
+        <template v-for="group in grouped" :key="group.name">
+          <p class="command-group" role="presentation">{{ group.name }}</p>
+          <button
+            v-for="{ item, index } in group.items"
+            :id="`command-${index}`"
+            :key="item.id"
+            role="option"
+            :aria-selected="index === selected"
+            tabindex="-1"
+            @mousemove="selected = index"
+            @click="choose(index)"
+          >
+            <span
+              ><strong>{{ item.label }}</strong
+              ><small>{{ item.caption }}</small></span
+            ><ArrowUpRight :size="17" />
+          </button>
+        </template>
+        <p v-if="!matches.length" class="quiet-empty" role="status">没有匹配的结果，试试题号、算法名或页面名。</p>
       </div>
       <footer><span>↑ ↓ 选择 · Enter 打开</span><span>Esc 关闭</span></footer>
     </dialog>
   </Teleport>
 </template>
-
 <style scoped>
 .command-trigger {
   gap: 9px;
@@ -197,6 +271,12 @@ header h2 {
   max-height: 42dvh;
   overflow: auto;
   padding: 0 12px 12px;
+}
+.command-group {
+  margin: 10px 12px 4px;
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.05em;
 }
 .command-results button {
   display: flex;

@@ -158,18 +158,29 @@ export class AiReviewer {
     }
   }
   async capabilities(config: AiConfig): Promise<{ toolCalling: boolean; message: string }> {
-    const { astraModel } = await import('./astra-model.js');
-    const { tool } = await import('langchain');
-    const probe = tool(() => 'ok', {
-      name: 'astra_probe',
-      description: '连接能力测试',
-      schema: z.object({}),
-    });
+    const { chatOnce } = await import('./astra-model.js');
     try {
-      const result = await astraModel(config, this.fetchImpl, 80)
-        .bindTools([probe], { tool_choice: 'astra_probe' })
-        .invoke('请调用 astra_probe', { signal: AbortSignal.timeout(30000) });
-      const supported = result.tool_calls?.some((t) => t.name === 'astra_probe') ?? false;
+      const result = await chatOnce(
+        config,
+        {
+          messages: [{ role: 'user', content: '请调用 astra_probe' }],
+          max_tokens: 80,
+          tools: [
+            {
+              type: 'function',
+              function: {
+                name: 'astra_probe',
+                description: '连接能力测试',
+                parameters: { type: 'object', properties: {} },
+              },
+            },
+          ],
+          tool_choice: { type: 'function', function: { name: 'astra_probe' } },
+        },
+        this.fetchImpl,
+        AbortSignal.timeout(30000),
+      );
+      const supported = result.tool_calls?.some((t) => t.function?.name === 'astra_probe') ?? false;
       return {
         toolCalling: supported,
         message: supported ? '工具调用可用' : '当前模型未返回工具调用，结构化任务仍可用',

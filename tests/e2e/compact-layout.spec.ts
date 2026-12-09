@@ -36,14 +36,15 @@ test('compact layouts keep summaries in view, expose details on demand and fit a
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
       .toBeLessThanOrEqual(1);
-    expect((await page.locator('.statistics-mastery').boundingBox())!.y).toBeLessThan(400);
+    // 数据中心子视图切换条在页面内容前新增一行（约 56px），预算相应放宽。
+    expect((await page.locator('.statistics-mastery').boundingBox())!.y).toBeLessThan(480);
     expect((await page.locator('.statistics-metrics').boundingBox())!.height).toBeLessThan(
       width <= 650 ? 175 : 105,
     );
     const nav = page.locator('.sidebar');
     expect(await nav.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     const links = page.getByRole('navigation', { name: '主导航' }).getByRole('link');
-    await expect(links).toHaveCount(10);
+    await expect(links).toHaveCount(9);
     if (width <= 650) {
       expect(
         (await links.last().boundingBox())!.y + (await links.last().boundingBox())!.height,

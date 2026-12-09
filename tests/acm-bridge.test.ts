@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Store } from '../server/store.js';
 import { PlanningService } from '../shared/planning-service.js';
+import { localDay } from '../shared/core-store.js';
 import { acmConfigSchema, syncJudgeDataWith, maskAcmToken } from '../shared/acm-bridge.js';
 
 function acmStore() {
@@ -180,4 +181,33 @@ test('review complete accepts external mastered only with same-day acm evidence'
     assert.equal(accepted.nextReview, null);
     s.close();
   });
+});
+
+test('autoConfirmAcm records independent attempts for planned same-day acm evidence', async () => {
+  const s = acmStore();
+  const key = '2280:B';
+  s.trainingDay('acm_tester'); // 生成并持久化今日计划，autoConfirmAcm 只认计划内题目
+  const config = acmConfigSchema.parse({ url: 'http://127.0.0.1:27123', token: 'tok', syncEnabled: true });
+  const stubFetch = async () =>
+    ({ ok: true, status: 200, json: async () => JUDGE_BODY() }) as unknown as Response;
+  // 同步前无待评价：自动确认为空操作。
+  assert.equal(s.autoConfirmAcm('acm_tester').length, 0);
+  await syncJudgeDataWith(s, config, stubFetch);
+  assert.ok(s.review('acm_tester', key).awaitingEvaluation, '同步后进入待评价');
+  const confirmed = s.autoConfirmAcm('acm_tester');
+  assert.deepEqual(confirmed, [key]);
+  const after = s.review('acm_tester', key);
+  assert.equal(after.awaitingEvaluation, null);
+  assert.equal(after.lastEvaluatedDay, localDay(new Date()));
+  const attempts = s.all<{ problemKey: string; result: string; note: string; minutes: number }>(
+    'attempts',
+    'acm_tester',
+  ).filter((a) => a.problemKey === key);
+  assert.equal(attempts.length, 1);
+  assert.equal(attempts[0].result, 'independent');
+  assert.equal(attempts[0].note, 'AcM 自动确认');
+  assert.equal(attempts[0].minutes, 0);
+  // 重复调用幂等：当日已评价，不再新增。
+  assert.equal(s.autoConfirmAcm('acm_tester').length, 0);
+  s.close();
 });

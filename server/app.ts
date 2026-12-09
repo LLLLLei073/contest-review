@@ -203,12 +203,22 @@ export async function buildApp(
   automatic?.start();
   // AcM 联动周期同步：10 分钟一次，配置关闭或任一同步运行中则跳过。
   let acmTimer: ReturnType<typeof setInterval> | null = null;
+  // 自动确认评价：同步成功后按开关把当日 AcM AC 的待评价题记录为独立完成。
+  const acmAutoConfirm = (config: AcmConfig) => {
+    if (!config.autoConfirmEval || !store.active()) return;
+    try {
+      store.autoConfirmAcm(store.active());
+    } catch {
+      /* 静默：自动确认是锦上添花，失败不影响同步 */
+    }
+  };
   const acmTick = async () => {
     const config = acmConfig();
     if (!config?.syncEnabled || !store.active()) return;
     if (sync.running || analysis.running || hub.isBusy() || !!atcoder.running || !!luogu.running) return;
     try {
       await syncJudgeDataWith(store, config, options.acmFetch ?? fetch);
+      acmAutoConfirm(config);
     } catch {
       /* 静默：状态页会显示 lastError 语义（游标未推进），60s 后重试由下一轮承担 */
     }
@@ -274,6 +284,7 @@ export async function buildApp(
         url: z.string().trim().max(200),
         token: z.string().trim().max(300).default(''),
         syncEnabled: z.boolean().default(false),
+        autoConfirmEval: z.boolean().default(false),
       })
       .parse(req.body);
     const config = acmConfigSchema.parse({
@@ -281,6 +292,7 @@ export async function buildApp(
       // 令牌 masked round-trip：回显值原样提交时保留真实令牌。
       token: body.token === (acmConfig() ? maskAcmToken(acmConfig()!.token) : '') ? (acmConfig()?.token ?? '') : body.token,
       syncEnabled: body.syncEnabled,
+      autoConfirmEval: body.autoConfirmEval,
     });
     validateAcmUrl(config.url);
     store.externalPut(ACM_CONFIG_NAMESPACE, ACM_CONFIG_KEY, config);
@@ -299,6 +311,7 @@ export async function buildApp(
     const config = acmConfig();
     if (!config) throw new Error('请先在设置中填写测评机地址与令牌');
     const outcome = await syncJudgeDataWith(store, config, options.acmFetch ?? fetch);
+    acmAutoConfirm(config);
     return { ...outcome, ...acmSettingsView(config) };
   });
   // 自动发现：探测本机常见 AcM 端口的 healthz，找到即回填地址（不自动保存）。
@@ -488,6 +501,9 @@ export async function buildApp(
     ),
   );
   app.get('/api/training/weekly', async () => store.weeklyProgress());
+  app.get('/api/training/pace', async () => ({ bands: store.pace() }));
+  app.get('/api/training/upcoming', async () => ({ days: store.upcomingReviews() }));
+  app.get('/api/training/forecast', async () => store.forecast());
   app.get('/api/training/upsolve', async () => store.upsolveItems());
   app.post('/api/training/upsolve', async (req) => store.addUpsolve(req.body));
   app.post('/api/training/upsolve/contest', async (req) => {

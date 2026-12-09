@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { dailyPlanSchema } from './training.js';
 import { candidateSchema } from './plan-optimizer.js';
 import { bktParametersSchema } from './knowledge-tracing.js';
+import { contestPerformanceSchema } from './contest-performance.js';
 
 const id = z.string().min(1).max(200);
 export const planningDateSchema = z
@@ -107,6 +108,15 @@ export const pathRecordSchema = z.object({
   graphVersion: id,
   path: learningPathSchema,
 });
+/** 本次预览采纳的赛时表现口径（可选；旧记录没有该字段）。 */
+export const contestPerformanceRefSchema = z.object({
+  version: id,
+  sampledContests: z.number().int().min(0).max(8),
+  official: z.number().int().nullable(),
+  inContestMax: z.number().int().nullable(),
+  bandShift: z.number().int().min(-100).max(100),
+  upsolveKeys: z.array(id).max(3),
+});
 export const planDecisionSchema = z.object({
   ...base,
   kind: z.literal('decision'),
@@ -117,6 +127,7 @@ export const planDecisionSchema = z.object({
   algorithm: id,
   graphVersion: id,
   parameters: bktParametersSchema,
+  performance: contestPerformanceRefSchema.optional(),
   utilityWeights: z
     .object({
       version: id,
@@ -182,6 +193,8 @@ export const planningStateSchema = z.object({
   options: planningOptionsSchema,
   tracing: tracingSchema,
   path: learningPathSchema,
+  /** 近期 rating 比赛的赛时表现画像；无 CF 账号或窗口内没有比赛时为 null。 */
+  performance: contestPerformanceSchema.nullable().optional(),
   decisions: z.array(planDecisionSchema).max(100),
   paths: z.array(pathRecordSchema).max(30),
   algorithm: id,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { Flag, ArrowUpRight, Save, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-vue-next';
 import type { ContestReview, CFRating } from '../../shared/domain';
 import type { BatchJob } from '../../shared/xcpc';
@@ -13,6 +13,8 @@ import AtcoderReport from '../components/AtcoderReport.vue';
 import { useSection } from '../sections';
 import UpsolveList from '../components/UpsolveList.vue';
 import type { UpsolveItem } from '../../shared/training-extras';
+// 模拟赛面板异步加载：模拟赛是低频分区，不占比赛复盘首包。
+const SimulationPanel = defineAsyncComponent(() => import('../components/contests/SimulationPanel.vue'));
 import LearningCoach from '../components/LearningCoach.vue';
 
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
@@ -38,7 +40,8 @@ type ContestView = {
 };
 const route = useRoute(),
   router = useRouter();
-const section = useSection(['reports', 'upsolve'] as const, 'reports');
+// simulation 分区承载原 /simulation 独立页（CF 模拟赛面板）。
+const section = useSection(['reports', 'upsolve', 'simulation'] as const, 'reports');
 const reportView = useSection(['analysis', 'notes', 'coach'] as const, 'analysis', 'report');
 const { confirmDialog } = useConfirm();
 const upsolve = ref<UpsolveItem[]>([]);
@@ -382,7 +385,9 @@ onBeforeRouteLeave(() => !dirty.value || confirmDialog('比赛复盘尚未保存
     <button :class="{ active: section === 'upsolve' }" @click="section = 'upsolve'">
       赛后补题 {{ pendingUpsolve }}
     </button>
-    <RouterLink to="/simulation">CF 模拟赛</RouterLink>
+    <button :class="{ active: section === 'simulation' }" @click="section = 'simulation'">
+      CF 模拟赛
+    </button>
   </nav>
   <p v-if="section === 'upsolve' && upsolveLoading" role="status">正在读取补题清单…</p>
   <UpsolveList
@@ -391,6 +396,7 @@ onBeforeRouteLeave(() => !dirty.value || confirmDialog('比赛复盘尚未保存
     :loading="upsolveLoading"
     @refresh="loadUpsolve"
   />
+  <SimulationPanel v-if="section === 'simulation'" />
   <div v-if="error" class="alert error">{{ error }}</div>
   <div v-show="section === 'reports'">
     <BatchProgress :batch="batch" :busy="batchBusy" @stop="stopBatch" @resume="oneClick" />
@@ -554,14 +560,6 @@ onBeforeRouteLeave(() => !dirty.value || confirmDialog('比赛复盘尚未保存
               </button>
             </nav>
             <div class="editor-body">
-              <RouterLink
-                class="small-button guided-entry"
-                :to="{
-                  path: '/companion',
-                  query: { contestId: String(selected.id), source: selected.source },
-                }"
-                >引导复盘：到星澪伙伴开启 →</RouterLink
-              >
               <LearningCoach
                 v-if="reportView === 'coach'"
                 :source="selected.source"

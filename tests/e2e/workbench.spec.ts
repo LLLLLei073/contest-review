@@ -31,10 +31,10 @@ test('workspace appearance persists and command search supports keyboard, focus 
   const trigger = page.getByRole('button', { name: '打开快捷操作' });
   await trigger.focus();
   await page.keyboard.press('Control+k');
-  const search = page.getByRole('combobox', { name: '搜索页面与操作' });
+  const search = page.getByRole('combobox', { name: '搜索页面、题目与知识点' });
   await expect(search).toBeFocused();
   await search.fill('没有这个操作');
-  await expect(page.getByText('没有匹配的操作，试试“复习”或“备份”。')).toBeVisible();
+  await expect(page.getByText('没有匹配的结果，试试题号、算法名或页面名。')).toBeVisible();
   await search.press('Escape');
   await expect(trigger).toBeFocused();
   await trigger.click();
@@ -44,7 +44,7 @@ test('workspace appearance persists and command search supports keyboard, focus 
   await expect(page.getByRole('dialog', { name: '想从哪里继续？' })).not.toBeVisible();
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 960 });
-    await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link')).toHaveCount(10);
+    await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link')).toHaveCount(9);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath(`workbench-light-${width}.png`), fullPage: true });
   }

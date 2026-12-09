@@ -21,6 +21,7 @@ const items = ref<ProblemRow[]>([]),
 const manual = ref({ contestId: '', index: '', name: '', rating: '', tags: '' });
 const addDialog = ref<HTMLDialogElement>();
 const existingProblem = ref<ProblemRow>();
+const exporting = ref(false);
 const manualErrors = computed(() => ({
   contestId:
     manual.value.contestId &&
@@ -45,6 +46,64 @@ const manualKey = computed(() =>
     ? `${Number(manual.value.contestId)}:${manual.value.index.trim().toUpperCase()}`
     : '',
 );
+const statusLabels: Record<string, string> = { pending: '待复盘', reviewing: '复习中', mastered: '已掌握' };
+// 错题本导出：分页拉全量拼成 Markdown，本地存档或打印；纯前端无新端点。
+async function exportNotebook() {
+  if (exporting.value) return;
+  exporting.value = true;
+  error.value = '';
+  try {
+    const rows: ProblemRow[] = [];
+    for (let pageNum = 1; ; pageNum++) {
+      const next = await api<{ items: ProblemRow[]; total: number }>(
+        `/problems?page=${pageNum}&size=100`,
+      );
+      rows.push(...next.items);
+      if (!next.items.length || rows.length >= next.total) break;
+    }
+    if (!rows.length) {
+      notify('还没有可导出的错题');
+      return;
+    }
+    const lines: string[] = [
+      '# 错题本',
+      '',
+      `导出时间：${new Date().toLocaleString('zh-CN')} · 共 ${rows.length} 题`,
+    ];
+    for (const p of rows) {
+      lines.push(
+        '',
+        `## ${p.contestId ?? ''}${p.index} ${p.name}`,
+        '',
+        `- 难度：${p.rating ?? '未知'} · 状态：${statusLabels[p.review.status] ?? p.review.status}${
+          p.solved ? ' · 已 AC' : ''
+        }${p.review.ignored ? ' · 已忽略' : ''}`,
+        `- 链接：${p.url}`,
+        ...(p.tags.length ? [`- 算法标签：${p.tags.join('、')}`] : []),
+        ...(p.review.reasons.length ? [`- 错因：${p.review.reasons.join('、')}`] : []),
+      );
+      const reflection = [
+        ['当时的思路', p.review.wrongIdea],
+        ['问题根源', p.review.rootCause],
+        ['正确解法', p.review.solution],
+        ['复杂度', p.review.complexity],
+        ['反例与边界', p.review.counterexample],
+      ].filter(([, value]) => value.trim());
+      for (const [label, value] of reflection) lines.push('', `**${label}**`, '', value);
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `错题本-${new Date().toISOString().slice(0, 10)}.md`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    notify(`错题本已导出（${rows.length} 题）`);
+  } catch (e) {
+    error.value = (e as Error).message;
+  } finally {
+    exporting.value = false;
+  }
+}
 let manualLookup = 0,
   manualTimer: ReturnType<typeof setTimeout> | undefined;
 watch(showAdd, async (open) => {
@@ -187,9 +246,14 @@ async function add() {
       </h1>
       <p>留下失败的轨迹，也留下理解的过程。</p>
     </div>
-    <button class="primary" :disabled="!settings.activeHandle" @click="showAdd = true">
-      <Plus :size="17" />手动添加
-    </button>
+    <div class="button-row">
+      <button class="primary" :disabled="!settings.activeHandle" @click="showAdd = true">
+        <Plus :size="17" />手动添加
+      </button>
+      <button :disabled="exporting" @click="exportNotebook">
+        {{ exporting ? '正在导出…' : '导出错题本' }}
+      </button>
+    </div>
   </div>
   <div v-if="error" class="alert error" role="alert">{{ error }}</div>
   <nav class="button-row notebook-presets" aria-label="常用题目视图">

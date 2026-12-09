@@ -9,6 +9,7 @@ import {
   type PlanningState,
   type PlanDecision,
 } from '../../../shared/planning-domain';
+import type { ContestPerformance } from '../../../shared/contest-performance';
 import type { CategoryName } from '../../../shared/training';
 import { categoryNames } from '../../../shared/training';
 import type { WeeklyGoal } from '../../../shared/weekly';
@@ -17,7 +18,6 @@ import Markdown from '../Markdown.vue';
 import LearningPath from './LearningPath.vue';
 import PlanPreview from './PlanPreview.vue';
 const props = defineProps<{
-  mode: 'plan' | 'knowledge';
   /** 复用宿主的学习状态会话：统一历史与 AI 调整共用它，避免重复拉取。 */
   session?: ReturnType<typeof import('../../learningState').useLearningState>;
 }>();
@@ -211,6 +211,14 @@ async function run(action: 'preview' | 'apply' | 'revert', excludeKeys: string[]
   }
 }
 /** 统一计划历史：规划决策 + AI 修订（长期计划 cohort 历史在长期计划分节内）。 */
+const performance = computed(() => state.value?.performance ?? null);
+const signedDelta = (n: number) => (n > 0 ? '+' + n : String(n));
+const styleLabel = { sprint: '冲刺', steady: '稳态节奏' } as const;
+const levelLabel: Record<ContestPerformance['signals'][number]['level'], string> = {
+  focus: '关注',
+  watch: '留意',
+  info: '观察',
+};
 const timeline = computed(() => {
   const items: {
     id: string;
@@ -272,7 +280,7 @@ watch(owner, () => {
     </div>
     <p v-if="message" role="status">{{ message }}</p>
     <template v-if="state">
-      <section v-if="mode !== 'knowledge'" class="panel planning-options">
+      <section class="panel planning-options">
         <span class="eyebrow">LEARN WITH INTENTION</span>
         <h2>学习方向</h2>
         <p class="subtle">
@@ -332,7 +340,7 @@ watch(owner, () => {
           当前仅绑定 AtCoder：领域目标与 CF 新题选题不可用，预算与新题量仍生效。
         </p>
       </section>
-      <section v-if="mode !== 'knowledge'" class="panel planning-preview">
+      <section class="panel planning-preview">
         <span class="eyebrow">PLAN AHEAD</span>
         <h2>预览未来计划</h2>
         <p class="subtle">
@@ -379,50 +387,94 @@ watch(owner, () => {
           </div>
         </div>
       </section>
-      <LearningPath
-        v-if="mode === 'plan'"
-        :path="decision?.path ?? state.path"
-        :tracing="state.tracing"
-        :evidence="state.evidence"
-      />
-      <section v-if="mode === 'knowledge'" class="panel knowledge-estimates">
-        <h2>知识状态与证据</h2>
-        <p class="subtle">
-          概率是未校准的推荐信号；独立验证来自明确评价和对应 AC。样本不足时不显示能力百分比。
+      <details v-if="performance" class="panel planning-performance">
+        <summary>
+          赛时表现观察 · 近 {{ performance.windowDays }} 天 {{ performance.sampledContests }} 场
+          rating 比赛<template v-if="performance.ratingTrend.delta !== null"
+            >，Rating {{ performance.ratingTrend.start }} → {{ performance.ratingTrend.end }}（{{
+              signedDelta(performance.ratingTrend.delta)
+            }}）</template
+          >
+        </summary>
+        <p v-for="signal in performance.signals" :key="signal.id" class="perf-signal">
+          <span class="badge" :class="signal.level === 'focus' ? 'pending' : signal.level === 'watch' ? 'reviewing' : ''">
+            {{ levelLabel[signal.level] }}
+          </span>
+          <span><strong>{{ signal.title }}</strong>——{{ signal.evidence }} {{ signal.suggestion }}</span>
         </p>
-        <div class="table-scroll">
+        <div class="table-scroll perf-table">
           <table>
             <thead>
               <tr>
-                <th>知识点</th>
-                <th>观察题数</th>
-                <th>独立验证</th>
-                <th>推荐信号</th>
+                <th>日期</th>
+                <th>Rating</th>
+                <th>赛时解出 / 尝试</th>
+                <th>失败提交</th>
+                <th>最后提交用时</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="skill in state.tracing.states" :key="skill.skillId">
+              <tr v-for="c in performance.contests" :key="c.contestId">
+                <td>{{ c.day }}</td>
+                <td>{{ c.oldRating }} → {{ c.newRating }}（{{ signedDelta(c.newRating - c.oldRating) }}）</td>
+                <td>{{ c.solvedCount }} / {{ c.attemptedCount }}</td>
+                <td>{{ c.failures }}</td>
+                <td>{{ c.timeUsedPercent === null ? '—' : c.timeUsedPercent + '%' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>赛时未 AC · 补题队列</h3>
+        <p v-if="!performance.frontier.length" class="quiet-empty">
+          近期比赛没有留下「尝试未 AC」的题目；预览会按当前薄弱点正常选题。
+        </p>
+        <div v-else class="table-scroll perf-table">
+          <table>
+            <thead>
+              <tr>
+                <th>比赛</th>
+                <th>题目</th>
+                <th>难度</th>
+                <th>赛时尝试</th>
+                <th>安排</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="f in performance.frontier" :key="f.key">
+                <td>{{ f.contestAt }} · {{ f.contestId }}</td>
                 <td>
-                  <RouterLink :to="'/knowledge?card=' + skill.skillId">{{
-                    knowledgeCards.find((k) => k.id === skill.skillId)?.title
-                  }}</RouterLink>
+                  <a :href="'https://codeforces.com/contest/' + f.contestId + '/problem/' + f.index" target="_blank" rel="noreferrer"
+                    >{{ f.index }}「{{ f.name }}」</a
+                  >
                 </td>
-                <td>{{ skill.distinctProblems }}</td>
-                <td>{{ skill.independentProblems }} 题</td>
+                <td>{{ f.rating ?? '—' }}</td>
+                <td>{{ f.attempts }} 次（{{ f.failures }} 败）</td>
                 <td>
-                  {{ skill.insufficient ? '样本不足' : Math.round(skill.probability * 100) + '%（估计）' }}
+                  <span v-if="performance.adjustments.upsolveKeys.includes(f.key)" class="badge pending">预览优先补题</span>
+                  <span v-else class="small subtle">超出补题窗口</span>
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
         <p class="small subtle">
-          {{ state.tracing.excluded.length }} 条观察因提示、归因、重复或验证不足而未纳入单技能估计。{{
-            state.tracing.version
-          }}
+          难度带口径：{{ performance.anchor.basis || '暂无赛时 AC 难度样本' }}<template
+            v-if="performance.adjustments.bandShift !== 0"
+            >，练习难度带{{ performance.adjustments.bandShift > 0 ? '上探' : '回落' }}
+            {{ Math.abs(performance.adjustments.bandShift) }}</template
+          >，只作用于之后的预览与长期计划生成，今日题单保持固定。<template
+            v-if="performance.adjustments.styleHint !== 'balanced'"
+            >长期计划风格建议：{{ styleLabel[performance.adjustments.styleHint] }}。</template
+          >
+          统计口径：正式参赛提交，最多回看 8 场；模拟赛与练习提交不计入。
         </p>
-      </section>
-      <details v-if="mode === 'knowledge'" class="panel planning-history">
+      </details>
+      <LearningPath
+        :path="decision?.path ?? state.path"
+        :tracing="state.tracing"
+        :evidence="state.evidence"
+      />
+      <details class="panel planning-outcomes">
         <summary>规划后的实际训练</summary>
         <p v-if="state.followup" class="small">
           当前逾期复习 {{ state.followup.overdue }} 题 · 迁移独立完成
@@ -468,7 +520,7 @@ watch(owner, () => {
           </table>
         </div>
       </details>
-      <details v-if="mode !== 'knowledge' && (timeline.length || state.paths.length > 1)" class="panel planning-history">
+      <details v-if="timeline.length || state.paths.length > 1" class="panel planning-history">
         <summary>计划历史与版本</summary>
         <div v-for="item in timeline" :key="item.kind + item.id" class="history-row">
           <span>
@@ -509,8 +561,33 @@ watch(owner, () => {
 }
 .planning-options,
 .knowledge-estimates,
-.planning-history {
+.planning-outcomes,
+.planning-history,
+.planning-performance {
   padding: 24px;
+}
+.planning-performance summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--muted);
+}
+.planning-performance h3 {
+  margin: 16px 0 8px;
+  font-size: 14px;
+}
+.perf-signal {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 13px;
+  line-height: 1.8;
+  margin: 10px 0 0;
+}
+.perf-signal .badge {
+  flex: none;
+}
+.perf-table {
+  margin-top: 12px;
 }
 .planning-options h2 {
   margin: 10px 0;
@@ -631,7 +708,8 @@ watch(owner, () => {
   border-bottom: 1px solid var(--line);
   font-size: 13px;
 }
-.planning-history p {
+.planning-history p,
+.planning-outcomes p {
   font-size: 13px;
   line-height: 1.8;
 }
@@ -642,7 +720,9 @@ watch(owner, () => {
   }
   .planning-options,
   .knowledge-estimates,
-  .planning-history {
+  .planning-outcomes,
+  .planning-history,
+  .planning-performance {
     padding: 18px;
   }
   .planning-fields {

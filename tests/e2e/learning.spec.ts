@@ -110,7 +110,8 @@ test('learning loop: draft, confirm, RAG, graph, diagnosis, next-day agent, hint
   await expect(page.locator('.skill-level-row')).toHaveCount(7);
   await expect(page.locator('.skill-node-card')).toHaveCount(40);
   await expect(page.locator('.skill-level-row').first()).toContainText('实现与模拟');
-  await page.locator('.sidebar nav').getByRole('link', { name: '训练统计' }).click();
+  await page.locator('.sidebar nav').getByRole('link', { name: '数据中心' }).click();
+  await page.getByRole('link', { name: '训练统计', exact: true }).click();
   await page.getByRole('button', { name: '学情诊断', exact: true }).click();
   await page.getByRole('button', { name: '生成学情诊断' }).click();
   await expect(page.getByText('证据显示需要复核边界条件。')).toBeVisible();

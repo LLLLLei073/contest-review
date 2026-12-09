@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { plannerOutcomes } from './planner-outcomes.js';
 import { CoreStore, localDay, problemKey } from './core-store.js';
-import type { CFSubmission } from './domain.js';
+import type { CFContest, CFSubmission, CFRating } from './domain.js';
 import { knowledgeCards, knowledgeFor } from './knowledge.js';
 import { allBattleRewards } from './battle-service.js';
 import { fingerprint, learningNamespace, type LearningRecord } from './learning-domain.js';
@@ -13,6 +13,7 @@ import {
   type KnowledgeObservation,
 } from './knowledge-tracing.js';
 import { buildLearningPath } from './learning-path.js';
+import { calibrateBand, contestPerformance } from './contest-performance.js';
 import { estimateMinutes, optimizePlan, OPTIMIZER_VERSION, type PlanCandidate } from './plan-optimizer.js';
 import {
   categories,
@@ -195,6 +196,21 @@ export class PlanningService {
       buildLearningPath(knowledgeCards, options.targets, this.tracing().states),
     );
   }
+  /**
+   * 近期 rating 比赛的赛时表现画像（contest-performance 模块）。
+   * 仅 CF 账号且窗口内确有比赛时返回画像，其余场景返回 null——前端据此隐藏观察区。
+   * 取原始比赛行（带 durationSeconds）：store.contests() 的派生行没有时长，切不出赛时窗口。
+   */
+  performance() {
+    const cf = this.store.active();
+    if (!cf) return null;
+    const performance = contestPerformance(
+      this.store.all<CFContest & { rating?: CFRating }>('contests', cf),
+      this.store.all<CFSubmission>('submissions', cf),
+      this.now(),
+    );
+    return performance.sampledContests ? performance : null;
+  }
   state() {
     const records = this.records(),
       options = this.options(),
@@ -234,6 +250,7 @@ export class PlanningService {
       options,
       tracing,
       path: buildLearningPath(knowledgeCards, options.targets, tracing.states),
+      performance: this.performance(),
       decisions: records
         .filter((r) => r.kind === 'decision')
         .slice(-100)
@@ -349,6 +366,7 @@ export class PlanningService {
       program: program ? { id: program.id, assignment } : null,
       preferences: this.options(),
       submissions,
+      performance: this.performance(),
       graph: KNOWLEDGE_GRAPH_VERSION,
       algorithm: OPTIMIZER_VERSION,
     };
@@ -364,6 +382,7 @@ export class PlanningService {
       before,
       reserved,
       assignment,
+      performance: source.performance,
       hash: fingerprint(source),
     };
   }
@@ -400,7 +419,12 @@ export class PlanningService {
       .filter((c) => c.rating)
       .sort((a, b) => (b.rating?.ratingUpdateTimeSeconds ?? 0) - (a.rating?.ratingUpdateTimeSeconds ?? 0))[0]
       ?.rating?.newRating;
-    const band = recommendationDifficulty(this.store.problems(s.cf), s.submissions, problemKey, official);
+    // 难度带在官方 Rating 基础上按赛时表现校准：赛时稳定解出高于当前分的题则上探，
+    // 反之回落巩固（contest-performance 的确定性规则，依据写进 basis）。
+    const band = calibrateBand(
+      recommendationDifficulty(this.store.problems(s.cf), s.submissions, problemKey, official),
+      s.performance,
+    );
     const weak = weakTags(
       s.rows,
       s.submissions,
@@ -446,6 +470,15 @@ export class PlanningService {
           .map((a) => a.minutes),
         lane,
       );
+    // 赛时前沿：最近 rating 比赛「尝试未 AC」且在补题窗口内的题，用于复习候选加权。
+    const performance = s.performance;
+    const boostedFrontier = new Map(
+      (performance?.frontier ?? [])
+        .filter((f) => performance?.adjustments.upsolveKeys.includes(f.key) ?? false)
+        .map((f) => [f.key, f as typeof f]),
+    );
+    let upsolveRank = 0;
+    const upsolveKeys: string[] = [];
     const reviewRows = s.rows.filter(
       (p) =>
         p.review.awaitingEvaluation ||
@@ -494,14 +527,20 @@ export class PlanningService {
     let candidates: PlanCandidate[] = reviewRows.map((p) => {
       const duration = estimate(p.tags, 'review');
       const required = baseline.review.some((r) => r.key === p.key && r.kind !== 'pending');
+      // 赛时前沿加权：最近 rating 比赛「尝试未 AC」的题优先级提到到期复习之上（待评价、
+      // 待完成复盘本就更高，不降级），理由里带上比赛证据；其余错题保持原口径。
+      const frontier = boostedFrontier.get(p.key);
+      const rank = frontier ? upsolveRank++ : -1;
+      if (frontier) upsolveKeys.push(p.key);
+      const label = { evaluation: '待评价', reflection: '待完成复盘', due: '到期复习', pending: '待复盘错题' }[kind(p)];
       return {
         key: p.key,
         lane: 'review',
         minutes: duration.minutes,
-        utility: 100 - order[kind(p)] * 15,
+        utility: frontier && order[kind(p)] >= 2 ? 84 - rank * 3 : 100 - order[kind(p)] * 15,
         goal: false,
         required,
-        reason: `${{ evaluation: '待评价', reflection: '待完成复盘', due: '到期复习', pending: '待复盘错题' }[kind(p)]}；${duration.basis}`,
+        reason: `${frontier && order[kind(p)] >= 2 ? `赛时未 AC（${frontier.contestId} ${frontier.index}，${frontier.attempts} 次尝试）；` : ''}${label}；${duration.basis}`,
       };
     });
     const categoryFrequency = new Map(
@@ -593,6 +632,16 @@ export class PlanningService {
       algorithm: OPTIMIZER_VERSION,
       graphVersion: KNOWLEDGE_GRAPH_VERSION,
       parameters: DEFAULT_BKT,
+      performance: performance
+        ? {
+            version: performance.version,
+            sampledContests: performance.sampledContests,
+            official: performance.anchor.official,
+            inContestMax: performance.anchor.inContestMax,
+            bandShift: performance.adjustments.bandShift,
+            upsolveKeys,
+          }
+        : undefined,
       utilityWeights: UTILITY_WEIGHTS,
       before: s.before,
       after,

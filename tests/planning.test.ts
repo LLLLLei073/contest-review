@@ -331,6 +331,83 @@ test('v11 backups preserve planning history, expire previews and interrupt runni
     store.close();
   }
 });
+test('contest performance steers preview: band calibration, upsolve candidates and day-stable fingerprints', () => {
+  const store = new Store(':memory:');
+  try {
+    store.activate('planner');
+    store.enrich(
+      'planner',
+      [],
+      [],
+      Array.from({ length: 12 }, (_, i) => ({
+        contestId: 7000 + i,
+        index: 'A',
+        name: `Candidate ${i}`,
+        rating: 1200 + i * 100,
+        tags: i % 2 ? ['implementation'] : ['dp'],
+      })),
+    );
+    store.saveWeeklyGoal({ mode: 'focus', categories: ['实现与模拟'] }, now);
+    const start = Date.parse('2026-10-10T12:00:00Z') / 1000;
+    store.put('contests', 'planner', '9001', {
+      id: 9001,
+      name: 'Test Round (Div. 2)',
+      type: 'CF',
+      phase: 'FINISHED',
+      durationSeconds: 7200,
+      startTimeSeconds: start,
+      rating: {
+        contestId: 9001,
+        contestName: 'Test Round',
+        handle: 'planner',
+        oldRating: 1200,
+        newRating: 1241,
+        rank: 4000,
+        ratingUpdateTimeSeconds: start + 8100,
+      },
+    });
+    const sub = (id: number, index: string, verdict: string, offset: number, rating?: number) => ({
+      id,
+      contestId: 9001,
+      creationTimeSeconds: start + offset,
+      problem: { contestId: 9001, index, name: `${index} task`, rating, tags: ['dp'] },
+      verdict,
+      programmingLanguage: 'C++',
+      author: { participantType: 'CONTESTANT' },
+    });
+    // 走生产同款 ingest：失败题进入错题本（待复盘），赛时前沿加权作用在复习候选上。
+    store.ingest('planner', [
+      sub(1, 'A', 'OK', 300, 800),
+      sub(2, 'B', 'OK', 1500, 1500),
+      sub(3, 'D', 'WRONG_ANSWER', 3600, 1800),
+      sub(4, 'D', 'WRONG_ANSWER', 5400, 1800),
+    ]);
+    const planner = new PlanningService(store, () => now);
+    const performance = planner.performance();
+    assert.equal(performance?.sampledContests, 1);
+    assert.equal(performance?.anchor.inContestMax, 1500);
+    // 赛时 AC 最高 1500 高于当前分 1241 达 259 → 难度带上探 100。
+    assert.equal(performance?.adjustments.bandShift, 100);
+    assert.deepEqual(performance?.adjustments.upsolveKeys, ['9001:D']);
+    const preview = planner.preview({ date: '2026-10-15', budget: null, targets: [] });
+    const upsolve = preview.candidates.find((c) => c.key === '9001:D');
+    assert.ok(upsolve);
+    assert.equal(upsolve.lane, 'review');
+    assert.match(upsolve.reason, /赛时未 AC（9001 D，2 次尝试）/,);
+    assert.equal(upsolve.utility, 84);
+    assert.equal(preview.performance?.bandShift, 100);
+    assert.deepEqual(preview.performance?.upsolveKeys, ['9001:D']);
+    assert.ok(preview.after.review.some((r) => r.key === '9001:D'));
+    assert.equal(preview.after.newKeys.includes('9001:D'), false);
+    assert.ok(planner.state().performance);
+    // 同日稍晚的实例重算指纹一致，预览可直接采用（画像进入指纹但天级稳定）。
+    const later = new PlanningService(store, () => new Date('2026-10-14T15:00:00Z'));
+    later.apply({ id: preview.id });
+    assert.equal(later.readPlan('2026-10-15')?.review.some((r) => r.key === '9001:D'), true);
+  } finally {
+    store.close();
+  }
+});
 test('shared planning HTTP endpoints validate requests and expose no credentials', async () => {
   const { store } = setup();
   const { app } = await buildApp(store, undefined, { dev: true });

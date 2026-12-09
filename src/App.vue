@@ -128,7 +128,9 @@ onUnmounted(() => {
                 n.to === '/'
                   ? $route.path === '/'
                   : n.to === '/contests'
-                    ? ['/contests', '/simulation'].includes($route.path)
+                    ? $route.path === '/contests'
+                    : n.to === '/insights'
+                    ? ['/insights', '/statistics'].includes($route.path)
                     : $route.path.startsWith(n.to),
             }"
             ><component :is="n.icon" :size="19" /><span>{{ n.label }}</span
@@ -159,13 +161,11 @@ onUnmounted(() => {
               ? '错题复盘'
               : $route.path === '/contests'
                 ? '比赛复盘'
-                : $route.path === '/simulation'
-                  ? 'CF 模拟赛'
-                  : $route.path === '/insights'
-                    ? '数据总览'
-                    : $route.path === '/statistics'
-                      ? '训练统计'
-                      : $route.path === '/knowledge'
+                : $route.path === '/insights'
+                  ? '数据中心'
+                  : $route.path === '/statistics'
+                    ? '训练统计'
+                    : $route.path === '/knowledge'
                         ? '知识中心'
                         : $route.path === '/growth'
                           ? '成长收藏'

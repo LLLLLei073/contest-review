@@ -31,7 +31,7 @@ test('complete local workflow with fixed Codeforces fixtures', async ({ page }, 
   await expect(page.getByRole('link', { name: '2000C Two Screens', exact: true })).toBeVisible();
   await page.getByRole('link', { name: '2000C Two Screens', exact: true }).click();
   await page.getByLabel('耗时（分钟）').fill('18');
-  await page.getByLabel('新的发现').fill('先证明，再实现。');
+  await page.getByLabel('补充笔记').fill('先证明，再实现。');
   await page.getByRole('button', { name: '记录尝试', exact: true }).click();
   await expect(page.getByRole('button', { name: /重做历史 1/ })).toBeVisible();
   await page.getByLabel('当时的思路', { exact: false }).fill('只考虑了单个字符串。');
@@ -73,6 +73,7 @@ test('complete local workflow with fixed Codeforces fixtures', async ({ page }, 
   await page.getByLabel('下一场的改进').fill('留十分钟检查边界。');
   await page.getByRole('button', { name: '保存比赛复盘' }).click();
   await expect(page.getByText('比赛复盘已保存')).toBeVisible();
+  await page.locator('.sidebar nav').getByRole('link', { name: '数据中心' }).click();
   await page.getByRole('link', { name: '训练统计', exact: true }).click();
   await page.getByRole('link', { name: '查看算法领域掌握度' }).click();
   await expect(page.getByRole('heading', { name: '能力雷达', exact: true })).toBeVisible();

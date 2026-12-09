@@ -23,7 +23,8 @@ const router = createRouter({
     { path: '/problems', component: () => import('./pages/Problems.vue') },
     { path: '/problems/:key', component: () => import('./pages/ProblemDetail.vue') },
     { path: '/contests', component: () => import('./pages/Contests.vue') },
-    { path: '/simulation', component: () => import('./pages/Simulation.vue') },
+    // 模拟赛已并入比赛复盘分区，保留旧路径重定向。
+    { path: '/simulation', redirect: { path: '/contests', query: { view: 'simulation' } } },
     { path: '/insights', component: () => import('./pages/Insights.vue') },
     { path: '/statistics', component: () => import('./pages/Statistics.vue') },
     { path: '/knowledge', component: () => import('./pages/Knowledge.vue') },

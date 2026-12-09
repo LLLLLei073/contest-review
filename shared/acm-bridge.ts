@@ -13,6 +13,8 @@ export const acmConfigSchema = z.object({
     .regex(/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\/?$/, '测评机地址只允许 http://127.0.0.1 或 http://localhost（可带端口）'),
   token: z.string().max(300).default(''),
   syncEnabled: z.boolean().default(true),
+  /** 自动确认评价：同步后把当日计划内、AcM 判 AC 的待评价题自动记录为独立完成（默认关）。 */
+  autoConfirmEval: z.boolean().default(false),
 });
 export type AcmConfig = z.infer<typeof acmConfigSchema>;
 
@@ -27,6 +29,7 @@ export const acmSettingsView = (config: AcmConfig | null, extra?: Record<string,
   url: config?.url ?? '',
   token: config ? maskAcmToken(config.token) : '',
   syncEnabled: config?.syncEnabled ?? false,
+  autoConfirmEval: config?.autoConfirmEval ?? false,
   ...extra,
 });
 

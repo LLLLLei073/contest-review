@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { localDay, problemKey, type CoreStore } from './core-store.js';
 import { learningNamespace, type LearningRecord } from './learning-domain.js';
-import type { Attempt, CFSubmission } from './domain.js';
+import type { Attempt, CFContest, CFSubmission, CFRating } from './domain.js';
 import {
   categoryNames,
   recommendationDifficulty,
@@ -11,6 +11,7 @@ import {
   type CategoryName,
 } from './training.js';
 import { estimateMinutes } from './plan-optimizer.js';
+import { calibrateBand, contestPerformance } from './contest-performance.js';
 import { buildDay, buildProgram, estimateForRating, phaseCount } from './program-planner.js';
 import { buildProgramReport, type ProgramReport } from './program-report.js';
 import {
@@ -165,7 +166,19 @@ export class ProgramService {
             (a, b) => (b.rating?.ratingUpdateTimeSeconds ?? 0) - (a.rating?.ratingUpdateTimeSeconds ?? 0),
           )[0]?.rating?.newRating
       : undefined;
-    const band = recommendationDifficulty(rows, submissions, problemKey, official);
+    // 长期计划与每日计划共用同一赛时校准：赛时稳定解出高于当前分的题 → 难度带上探。
+    // 取原始比赛行（带 durationSeconds），派生 ContestRow 切不出赛时窗口。
+    const performance = cf
+      ? contestPerformance(
+          this.store.all<CFContest & { rating?: CFRating }>('contests', cf),
+          submissions,
+          this.now(),
+        )
+      : null;
+    const band = calibrateBand(
+      recommendationDifficulty(rows, submissions, problemKey, official),
+      performance && performance.sampledContests ? performance : null,
+    );
     const ranked = [...mastery].sort((a, b) => a.score - b.score || b.samples - a.samples);
     const suggested = (ranked.filter((a) => a.samples >= 2).length ? ranked.filter((a) => a.samples >= 2) : ranked)
       .slice(0, 2)

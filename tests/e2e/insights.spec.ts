@@ -26,8 +26,8 @@ test('insights page shows three platform cards with bind entry points', async ({
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(testInfo.project.name === 'pages' ? './#/insights' : '/insights');
-  await expect(page.locator('.page-head h1')).toContainText('数据总览');
-  await expect(page.getByRole('heading', { name: '数据总览', exact: true })).toBeFocused();
+  await expect(page.locator('.page-head h1')).toContainText('数据中心');
+  await expect(page.getByRole('heading', { name: '数据中心', exact: true })).toBeFocused();
   const cards = page.locator('.account-card');
   await expect(cards).toHaveCount(3);
   for (const title of ['Codeforces', 'AtCoder', '洛谷']) {
@@ -199,12 +199,14 @@ test('insights aggregates bound accounts, radar and charts from a full payload',
 test('insights page binds Codeforces and syncs inline', async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto(testInfo.project.name === 'pages' ? './#/insights' : '/insights');
+  const insightsUrl = testInfo.project.name === 'pages' ? './#/insights' : '/insights';
+  await page.goto(insightsUrl);
   // 首轮汇总加载完成后卡片状态才稳定（共享 fixture 中 CF 可能已被其他用例绑定）
   await expect(page.getByText('正在汇总各平台数据…')).toBeHidden();
   const cfCard = page.locator('.account-card', { hasText: 'Codeforces' });
   const cfInput = page.getByLabel('Codeforces 用户名');
-  // 有界等待：表单出现则绑定；5 秒后仍无表单则视为已被其他用例绑定，直接进入同步
+  const solved = page.locator('.metric', { hasText: '总通过题数' }).locator('strong');
+  // 有界等待：表单出现则绑定（绑定成功即自动后台同步）；5 秒后仍无表单则视为已被其他用例绑定
   if (
     await cfInput.waitFor({ state: 'visible', timeout: 5000 }).then(
       () => true,
@@ -213,12 +215,27 @@ test('insights page binds Codeforces and syncs inline', async ({ page }, testInf
   ) {
     await cfInput.fill(`insights_user_${testInfo.workerIndex}`);
     await cfCard.getByRole('button', { name: '绑定' }).click();
+    // 同步动作已收敛到设置页：卡片只保留状态与「管理同步」入口
+    await expect(cfCard.getByRole('link', { name: '管理同步 →' })).toBeVisible({ timeout: 10000 });
+  } else if ((await solved.textContent()) === '0') {
+    // 已绑定但尚未同步：到设置页完成首次同步，再回总览看汇总
+    await page.goto(testInfo.project.name === 'pages' ? './#/settings?view=sync' : '/settings?view=sync');
+    const firstSync = page.getByRole('button', { name: '开始首次同步' });
+    if (
+      await firstSync.waitFor({ state: 'visible', timeout: 5000 }).then(
+        () => true,
+        () => false,
+      )
+    ) {
+      await firstSync.click();
+      await expect(page.getByText('同步完成', { exact: true })).toBeVisible({ timeout: 20000 });
+    }
+    await page.goto(insightsUrl);
+    await expect(page.getByText('正在汇总各平台数据…')).toBeHidden();
   }
   await expect(cfCard).toContainText('已连接');
   await expect(page.locator('.metric', { hasText: '总通过题数' })).toBeVisible();
-  await cfCard.getByRole('button', { name: '同步数据' }).click();
   // 同步完成后轮询会自动刷新汇总：总通过题数从 0 变为真实数量
-  const solved = page.locator('.metric', { hasText: '总通过题数' }).locator('strong');
   await expect.poll(async () => solved.textContent(), { timeout: 20000 }).not.toBe('0');
   await expect(page.locator('.radar-value')).toHaveCount(1);
   expect(errors).toEqual([]);

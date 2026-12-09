@@ -86,6 +86,7 @@ test('weekly goal, recommendation, upsolve, statistics and CF simulation survive
     .first()
     .click();
   await page.getByRole('button', { name: '未 AC 题加入补题清单' }).click();
+  await page.locator('.sidebar nav').getByRole('link', { name: '数据中心' }).click();
   await page.getByRole('link', { name: '训练统计', exact: true }).click();
   await expect(page.locator('.statistics-metrics')).toBeVisible();
   expect((await page.locator('.statistics-mastery').boundingBox())!.y).toBeLessThan(1000);
@@ -98,7 +99,7 @@ test('weekly goal, recommendation, upsolve, statistics and CF simulation survive
   await expect(page.getByRole('heading', { name: '数据健康' })).toBeVisible();
   await page.screenshot({ path: info.outputPath('weekly-statistics-desktop.png'), fullPage: true });
   await page.getByRole('link', { name: '比赛复盘', exact: true }).click();
-  await page.getByRole('link', { name: 'CF 模拟赛', exact: true }).click();
+  await page.getByRole('button', { name: 'CF 模拟赛', exact: true }).click();
   await page.getByLabel('搜索模拟赛').fill('Weekly Fixture');
   await page.getByRole('button', { name: /Weekly Fixture Round · #4100/ }).click();
   await expect(page.getByText(/剩余 \d+:/)).toBeVisible();

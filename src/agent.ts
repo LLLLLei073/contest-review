@@ -24,7 +24,7 @@ export async function streamAgent(
   onEvent: (event: AgentEvent) => void,
   signal: AbortSignal,
 ) {
-  // Literal check so the server build drops the in-browser agent runtime (and langchain).
+  // Literal check so the server build drops the in-browser agent runtime.
   if (import.meta.env.VITE_BROWSER) {
     const { browserRuntime } = await import('./browser/database');
     const runtime = await browserRuntime();

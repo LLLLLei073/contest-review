@@ -12,6 +12,7 @@ const ProgramPanel = defineAsyncComponent(() => import('../components/training/P
 import GrowthHero from '../components/GrowthHero.vue';
 import TrainingLane from '../components/training/TrainingLane.vue';
 import NextAction from '../components/training/NextAction.vue';
+import AttemptForm, { type AttemptResult } from '../components/training/AttemptForm.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -51,9 +52,21 @@ watch(learning.loading, (pending) => {
 const checking = ref(false);
 const busy = ref(false);
 const activeKey = ref('');
-const minutes = ref(0);
-const note = ref('');
-const result = ref<'independent' | 'hint' | 'failed'>('independent');
+// 耗时参照：按难度带聚合的已评价中位分钟数，评价时给「同难度通常约 X 分钟」。
+const paceBands = ref<{ band: number | null; median: number; samples: number }[]>([]);
+async function loadPace() {
+  try {
+    paceBands.value = (await api<{ bands: { band: number | null; median: number; samples: number }[] }>(
+      '/training/pace',
+    )).bands;
+  } catch {}
+}
+function paceHintOf(task: TrainingTask): string {
+  if (task.rating === null) return '';
+  const band = Math.floor(task.rating / 100) * 100;
+  const hit = paceBands.value.find((b) => b.band === band);
+  return hit && hit.samples >= 5 ? `同难度（${band}）通常约 ${hit.median} 分钟` : '';
+}
 const date = new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' });
 let atcoderTimer: ReturnType<typeof setInterval> | undefined;
 let previousAtcoderStatus = '';
@@ -112,19 +125,12 @@ async function checkRecent(force = false) {
 }
 function openAttempt(task: TrainingTask) {
   activeKey.value = activeKey.value === task.key ? '' : task.key;
-  minutes.value = 0;
-  note.value = '';
-  result.value = task.redoAccepted || task.acmRedo ? 'independent' : 'hint';
 }
-async function saveAttempt(key: string) {
+async function saveAttempt(key: string, payload: { result: AttemptResult; minutes: number; note: string }) {
   busy.value = true;
   error.value = '';
   try {
-    await api('/problems/' + encodeURIComponent(key) + '/attempts', {
-      result: result.value,
-      minutes: minutes.value,
-      note: note.value,
-    });
+    await api('/problems/' + encodeURIComponent(key) + '/attempts', payload);
     activeKey.value = '';
     await load();
     notify('结果已记录，复习日期已更新');
@@ -140,6 +146,7 @@ onMounted(() => {
   if (typeof legacy === 'string' && ['training', 'path', 'program'].includes(legacy))
     void router.replace({ query: { ...route.query, view: 'plan' } });
   if (section.value === 'today') void load().then(() => checkRecent());
+  void loadPace();
   void learning.load();
   atcoderTimer = setInterval(async () => {
     if (!settings.value.activeAtcoder) return;
@@ -159,6 +166,7 @@ onMounted(() => {
 });
 watch(section, (value) => {
   if (value === 'today' && !day.value) void load().then(() => checkRecent());
+  if (value === 'today') void loadPace();
 });
 onUnmounted(() => {
   clearTimeout(planNoticeTimer);
@@ -215,12 +223,7 @@ watch(
     </div>
   </div>
   <template v-if="section === 'plan'">
-    <PlanningWorkspace
-      mode="plan"
-      :session="learning"
-      @goal-saved="reloadDay"
-      @plan-applied="reloadDay"
-    />
+    <PlanningWorkspace :session="learning" @goal-saved="reloadDay" @plan-applied="reloadDay" />
     <section class="panel plan-future" aria-label="未来计划">
       <section class="plan-section">
         <div class="plan-section-head">
@@ -318,18 +321,15 @@ watch(
           @attempt="openAttempt"
         >
           <template #attempt="{ task }">
-            <form v-if="activeKey === task.key" class="daily-attempt" @submit.prevent="saveAttempt(task.key)">
-              <select v-model="result" aria-label="重做结果">
-                <option value="independent" :disabled="!task.redoAccepted">独立做对（需当天 AC）</option>
-                <option value="hint">借助提示</option>
-                <option value="failed">仍未做出</option>
-              </select>
-              <label
-                >耗时（分钟）<input v-model.number="minutes" type="number" min="0" step="0.5" required
-              /></label>
-              <input v-model="note" aria-label="补充笔记" placeholder="补充笔记（可选）" maxlength="100000" />
-              <button class="primary" :disabled="busy">保存结果</button>
-            </form>
+            <AttemptForm
+              v-if="activeKey === task.key"
+              inline
+              :can-independent="task.redoAccepted"
+              :default-result="task.redoAccepted || task.acmRedo ? 'independent' : 'hint'"
+              :busy="busy"
+              :pace-hint="paceHintOf(task)"
+              @submit="saveAttempt(task.key, $event)"
+            />
           </template>
         </TrainingLane>
         <TrainingLane

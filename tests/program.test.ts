@@ -6,6 +6,8 @@ import {
   weakTags,
   categoryNames,
   recommendationDifficulty,
+  paceByBand,
+  forecastLine,
   type Catalog,
   type MasteryArea,
 } from '../shared/training.js';
@@ -18,8 +20,9 @@ import {
 } from '../shared/program-domain.js';
 import { ProgramService } from '../shared/program-service.js';
 import { growthSummary } from '../shared/growth.js';
+import { emptyReview, type Review } from '../shared/domain.js';
 import { localDay } from '../shared/core-store.js';
-import type { CFSubmission } from '../shared/domain.js';
+import type { Attempt, CFSubmission } from '../shared/domain.js';
 
 const problem = (key: string, rating: number, tags: string[], solvedCount?: number): Catalog['problems'][number] => {
   const [contestId, index] = key.split(':');
@@ -314,6 +317,107 @@ test('weakTags decay weights recent failures above stale ones', () => {
   );
   assert.equal(weak.get('segment tree'), 1);
   assert.ok(Math.abs((weak.get('greedy') ?? 0) - 0.35) < 0.01, `stale weight should decay to 0.35, got ${weak.get('greedy')}`);
+});
+
+test('weakTags folds review reasons into affinity tags for targeting', () => {
+  const now = new Date('2026-12-04T12:00:00+08:00');
+  const problems = [
+    { key: '60:A', contestId: 60, index: 'A', name: 'r', rating: 1200, tags: ['implementation'], url: '', manual: false },
+    { key: '61:A', contestId: 61, index: 'A', name: 'o', rating: 1200, tags: ['math'], url: '', manual: false },
+  ];
+  const reviewed = (reasons: string[], status: Review['status']): Review => ({
+    ...emptyReview(),
+    reasons,
+    status,
+    firstRedoAt: new Date(now.getTime() - 3 * 86400000).toISOString(),
+  });
+  const weak = weakTags(
+    problems,
+    [],
+    [],
+    new Map([
+      ['60:A', reviewed(['边界遗漏', '读题失误'], 'reviewing')],
+      ['61:A', reviewed(['边界遗漏'], 'mastered')],
+    ]),
+    (s) => `${s.contestId}:${s.problem.index}`,
+    now,
+  );
+  // 边界遗漏 → implementation 命中亲和标签；读题失误无映射；已掌握的题不贡献错因权重
+  assert.equal(weak.get('implementation'), 1);
+  assert.equal(weak.get('math') ?? 0, 0);
+});
+
+test('paceByBand returns per-band median minutes and skips zero entries', () => {
+  const problems = [
+    { key: '70:A', contestId: 70, index: 'A', name: 'r', rating: 1250, tags: [], url: '', manual: false },
+    { key: '71:A', contestId: 71, index: 'A', name: 'o', rating: 1310, tags: [], url: '', manual: false },
+    { key: '72:A', contestId: 72, index: 'A', name: 'x', rating: null, tags: [], url: '', manual: false },
+  ];
+  const attempt = (problemKey: string, minutes: number): Attempt => ({
+    id: problemKey,
+    problemKey,
+    minutes,
+    note: '',
+    result: 'independent',
+    createdAt: '2026-12-01T00:00:00.000Z',
+  });
+  const pace = paceByBand(
+    [
+      attempt('70:A', 10),
+      attempt('70:A', 40),
+      attempt('70:A', 20),
+      attempt('71:A', 0),
+      attempt('72:A', 30),
+    ],
+    problems,
+  );
+  assert.deepEqual(pace, [
+    { band: 1200, median: 20, samples: 3 },
+    { band: null, median: 30, samples: 1 },
+  ]);
+});
+
+test('forecastLine extrapolates weeks to target and flags missing evidence', () => {
+  const now = new Date('2026-12-04T12:00:00+08:00');
+  const at = (daysAgo: number) => Math.floor((now.getTime() - daysAgo * 86400000) / 1000);
+  const ac = (id: number, contestId: number, rating: number, daysAgo: number): CFSubmission => ({
+    id,
+    contestId,
+    creationTimeSeconds: at(daysAgo),
+    problem: { contestId, index: 'A', name: 'A', rating, tags: [] },
+    verdict: 'OK',
+    programmingLanguage: 'C++',
+    author: { participantType: 'PRACTICE' },
+  });
+  const problem = (contestId: number, rating: number) => ({
+    key: `${contestId}:A`,
+    contestId,
+    index: 'A',
+    name: 'A',
+    rating,
+    tags: [] as string[],
+    url: '',
+    manual: false,
+  });
+  const problems = [problem(1, 1400), problem(2, 1500), problem(3, 1600), problem(4, 1700)];
+  const submissions = [
+    ac(1, 1, 1400, 45), // 上月窗口
+    ac(2, 2, 1500, 40), // 上月窗口
+    ac(3, 3, 1600, 10), // 近 28 天窗口
+    ac(4, 4, 1700, 5), // 近 28 天窗口
+  ];
+  const trend = Array.from({ length: 28 }, () => ({ independent: 2 }));
+  const forecast = forecastLine(problems, submissions, trend, (s) => `${s.contestId}:A`, now);
+  assert.equal(forecast.pacePerWeek, 14);
+  assert.equal(forecast.recentCeiling, 1700);
+  // 已 AC 中位 1550 → 推荐带 maximum = 1550+100+100……实际取 recommendationDifficulty 口径
+  assert.ok(forecast.target >= forecast.recentCeiling);
+  assert.ok(forecast.weeksToTarget === null || forecast.weeksToTarget >= 0);
+  // 近 28 天无新 AC：外推标为证据不足。
+  const stale = forecastLine(problems, [submissions[0], submissions[1]], trend, (s) => `${s.contestId}:A`, now);
+  assert.equal(stale.recentCeiling, -1);
+  assert.match(stale.basis, /暂无法外推/);
+  assert.equal(stale.weeksToTarget, null);
 });
 
 test('reserved transfer keys merge into the program day assignment', () => {

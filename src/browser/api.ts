@@ -266,6 +266,7 @@ export async function browserApi<T>(path: string, body?: unknown, method = 'GET'
           url: z.string().trim().max(200),
           token: z.string().trim().max(300).default(''),
           syncEnabled: z.boolean().default(false),
+          autoConfirmEval: z.boolean().default(false),
         })
         .parse(body);
       const saved = store.externalGet(ACM_CONFIG_NAMESPACE, ACM_CONFIG_KEY);
@@ -275,6 +276,7 @@ export async function browserApi<T>(path: string, body?: unknown, method = 'GET'
         url: input.url,
         token: input.token === maskAcmToken(previous?.token ?? '') ? (previous?.token ?? '') : input.token,
         syncEnabled: input.syncEnabled,
+        autoConfirmEval: input.autoConfirmEval,
       });
       validateAcmUrl(config.url);
       store.externalPut(ACM_CONFIG_NAMESPACE, ACM_CONFIG_KEY, config);
@@ -325,6 +327,9 @@ export async function browserApi<T>(path: string, body?: unknown, method = 'GET'
       result = store.combinedTrainingDay();
       await runtime.flush();
     } else if (route === '/training/weekly' && method === 'GET') result = store.weeklyProgress();
+    else if (route === '/training/pace' && method === 'GET') result = { bands: store.pace() };
+    else if (route === '/training/upcoming' && method === 'GET') result = { days: store.upcomingReviews() };
+    else if (route === '/training/forecast' && method === 'GET') result = store.forecast();
     else if (route === '/training/upsolve' && method === 'GET') result = store.upsolveItems();
     else if (route === '/training/upsolve' && method === 'POST') result = store.addUpsolve(body);
     else if (route === '/training/upsolve/contest' && method === 'POST') {

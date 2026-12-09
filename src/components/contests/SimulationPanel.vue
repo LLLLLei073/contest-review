@@ -1,11 +1,14 @@
 <script setup lang="ts">
+// 「CF 模拟赛」面板：原 /simulation 独立页，并入比赛复盘的 ?view=simulation 分区。
+// 内部三视图（choose/session/history）走独立 ?sim= 查询参数——不能复用 ?view=，
+// 否则会与 Contests 的分区参数互相覆盖。
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { useSection } from '../sections';
+import { useSection } from '../../sections';
 import { useRoute } from 'vue-router';
-import { api, fullDay, notify, settings } from '../api';
-import { useConfirm } from '../composables/useConfirm';
-import type { CFContest } from '../../shared/domain';
-import type { SimulationEvent } from '../../shared/training-extras';
+import { api, fullDay, notify, settings } from '../../api';
+import { useConfirm } from '../../composables/useConfirm';
+import type { CFContest } from '../../../shared/domain';
+import type { SimulationEvent } from '../../../shared/training-extras';
 const { confirmDialog } = useConfirm();
 
 type Report = {
@@ -32,7 +35,7 @@ const contests = ref<CFContest[]>([]),
   sessions = ref<Report[]>([]),
   selected = ref<Report | null>(null);
 const route = useRoute();
-const view = useSection(['choose', 'session', 'history'] as const, 'choose');
+const view = useSection(['choose', 'session', 'history'] as const, 'choose', 'sim');
 const query = ref(''),
   resultLimit = ref(40),
   error = ref(''),
@@ -69,7 +72,7 @@ async function load() {
     contests.value = nextContests;
     sessions.value = nextSessions;
     selected.value = nextSessions.find((s) => s.id === selected.value?.id) ?? nextSessions[0] ?? null;
-    if (selected.value && !ended.value && route.query.view === undefined) view.value = 'session';
+    if (selected.value && !ended.value && route.query.sim === undefined) view.value = 'session';
   } catch (e) {
     error.value = (e as Error).message;
   }
@@ -138,19 +141,12 @@ onUnmounted(() => clearInterval(timer));
 </script>
 
 <template>
-  <div class="page-head">
-    <div>
-      <div class="eyebrow">CONTEST PRACTICE</div>
-      <h1>CF 模拟赛</h1>
-      <p>按真实时钟完成一场旧比赛，赛后回看自己的提交与手动记录。</p>
-    </div>
-  </div>
   <div v-if="error" class="alert error" role="alert">{{ error }}</div>
   <div v-if="!settings.activeHandle" class="panel quiet-empty">
     请先<RouterLink to="/settings?view=accounts&platform=cf">绑定 Codeforces 用户名</RouterLink>。
   </div>
   <template v-else>
-    <nav class="content-switcher" aria-label="模拟赛内容">
+    <nav class="content-switcher sub-switcher" aria-label="模拟赛内容">
       <button :class="{ active: view === 'session' }" :disabled="!selected" @click="view = 'session'">
         {{ selected && !ended ? '进行中' : '本场记录' }}
       </button>

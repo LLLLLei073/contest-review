@@ -8,6 +8,7 @@ const props = defineProps<{ visible: boolean }>();
 const url = ref('');
 const token = ref('');
 const syncEnabled = ref(false);
+const autoConfirmEval = ref(false);
 const configured = ref(false);
 const lastSyncAt = ref<string | null>(null);
 const lastIngested = ref(0);
@@ -25,12 +26,14 @@ async function load() {
       url: string;
       token: string;
       syncEnabled: boolean;
+      autoConfirmEval?: boolean;
       lastSyncAt?: string | null;
       lastIngested?: number;
     }>('/acm/settings');
     url.value = next.url;
     token.value = next.token;
     syncEnabled.value = next.syncEnabled;
+    autoConfirmEval.value = next.autoConfirmEval ?? false;
     configured.value = next.configured;
     loaded.value = true;
     const status = await api<{ lastSyncAt?: string | null; lastIngested?: number }>('/acm/status');
@@ -59,7 +62,12 @@ async function save() {
       url: string;
       token: string;
       syncEnabled: boolean;
-    }>('/acm/settings', { url: url.value, token: token.value, syncEnabled: syncEnabled.value }, 'PUT');
+    }>('/acm/settings', {
+      url: url.value,
+      token: token.value,
+      syncEnabled: syncEnabled.value,
+      autoConfirmEval: autoConfirmEval.value,
+    }, 'PUT');
     token.value = next.token;
     configured.value = next.configured;
     notify('测评机联动设置已保存');
@@ -145,6 +153,10 @@ async function syncNow() {
       <label class="settings-check">
         <input v-model="syncEnabled" type="checkbox" />
         自动同步（每 10 分钟拉取一次判题记录）
+      </label>
+      <label class="settings-check">
+        <input v-model="autoConfirmEval" type="checkbox" />
+        自动确认评价（同步后把当日 AcM 判 AC 的待评价题自动记录为独立完成）
       </label>
     </div>
     <div class="button-row">

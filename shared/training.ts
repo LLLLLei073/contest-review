@@ -221,8 +221,20 @@ export function weakTags(
       w += decayOf(review.firstRedoAt ? Date.parse(review.firstRedoAt) : Number.NaN);
     w += failedAttemptWeight.get(p.key) ?? 0;
     w = Math.min(4, w);
-    if (w <= 0) continue;
+    if (w <= 0 && !review?.reasons.length) continue;
     for (const tag of p.tags) weights.set(tag, (weights.get(tag) ?? 0) + w);
+    // 错因反哺：只加在错因亲和命中的标签上——「边界遗漏」高频时，实现型标签整体加权，
+    // 而不是泛泛抬高该题所有标签。已掌握或已 AC 的题不再贡献错因权重。
+    if (review && review.status !== 'mastered' && !solved.has(p.key) && review.reasons.length) {
+      const reasonTags = new Set(
+        review.reasons.flatMap((r) => reasonTagAffinity[r] ?? []).filter((tag) => p.tags.includes(tag)),
+      );
+      if (reasonTags.size) {
+        const contribution =
+          Math.min(2, reasonTags.size) * decayOf(review.firstRedoAt ? Date.parse(review.firstRedoAt) : Number.NaN);
+        for (const tag of reasonTags) weights.set(tag, (weights.get(tag) ?? 0) + contribution);
+      }
+    }
   }
   const max = Math.max(0, ...weights.values());
   if (max > 0) for (const [tag, w] of weights) weights.set(tag, w / max);
@@ -274,6 +286,18 @@ function staticScore(
   const cold = p.solvedCount != null && p.solvedCount < 20 ? 0.3 : 0;
   return 1.2 * affinity + categoryFit + 0.8 * qualityScore(p.solvedCount) - cold;
 }
+/**
+ * 错因 → 题型标签亲和：把复盘勾选的错因映射到对应的 CF 标签。
+ * 读题失误/时间分配与题型无关，不参与映射。
+ */
+const reasonTagAffinity: Record<string, string[]> = {
+  思路缺失: ['dp', 'greedy', 'constructive algorithms', 'graphs', 'trees'],
+  算法不熟: ['dp', 'data structures', 'graphs', 'number theory', 'strings'],
+  边界遗漏: ['implementation', 'two pointers'],
+  实现错误: ['implementation', 'brute force'],
+  复杂度超限: ['data structures', 'binary search', 'math'],
+  数学推导: ['math', 'combinatorics', 'number theory'],
+};
 /**
  * 统一选题引擎：针对性（weakTags 命中）+ 大类契合 + 质量先验（solvedCount）+ 难度贴合，
  * 单日按热身→核心→拉伸分档，同日同比赛/同子标签限两题，逐级放宽保供给，全程确定性排序。
@@ -340,6 +364,97 @@ export function selectProblems(
         ? `难度 ${band.minimum}–${band.maximum} 内仅选出 ${picks.length} 道未做过的合适题目（目标 ${count} 题）`
         : null,
   };
+}
+/** 单个难度带的耗时参照：已评价题的耗时中位数。 */
+export interface PaceBand {
+  /** 难度带下界（rating 向下取整到百位）；null 表示题目无难度样本。 */
+  band: number | null;
+  median: number;
+  samples: number;
+}
+/**
+ * 耗时洞察：按难度带聚合已评价题的 minutes 中位数，
+ * 供评价表单展示「同难度通常约 X 分钟」。0 分钟（未记录）不计入。
+ */
+export function paceByBand(attempts: Attempt[], problems: Problem[]): PaceBand[] {
+  const ratingOf = new Map(problems.map((p) => [p.key, p.rating] as const));
+  const buckets = new Map<number | null, number[]>();
+  for (const a of attempts) {
+    if (!(a.minutes > 0)) continue;
+    const rating = ratingOf.get(a.problemKey);
+    const band = rating === null || rating === undefined ? null : Math.floor(rating / 100) * 100;
+    buckets.set(band, [...(buckets.get(band) ?? []), a.minutes]);
+  }
+  return [...buckets]
+    .map(([band, minutes]) => {
+      const sorted = [...minutes].sort((x, y) => x - y);
+      const mid = Math.floor(sorted.length / 2);
+      const median =
+        sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+      return { band, median, samples: sorted.length };
+    })
+    .sort((a, b) => (a.band ?? Number.POSITIVE_INFINITY) - (b.band ?? Number.POSITIVE_INFINITY));
+}
+/** 目标线预测：按近 28 天独立完成速率与两个月的新 AC 难度增速线性外推。 */
+export interface TrainingForecast {
+  /** 近 28 天每周独立完成题数（重做评价口径）。 */
+  pacePerWeek: number;
+  /** 近 28 天新 AC 的最高难度；-1 表示窗口内无新 AC。 */
+  recentCeiling: number;
+  /** 按难度增速外推，稳定达到推荐带上限还需的周数；null 表示证据不足或已达标。 */
+  weeksToTarget: number | null;
+  /** 目标难度（当前推荐难度带上限，按已 AC 中位推算）。 */
+  target: number;
+  basis: string;
+}
+export function forecastLine(
+  problems: Problem[],
+  submissions: CFSubmission[],
+  trend: { independent: number }[],
+  keyOf: (s: CFSubmission) => string,
+  now = new Date(),
+): TrainingForecast {
+  const pacePerWeek = Math.round(trend.slice(-28).reduce((n, t) => n + t.independent, 0) / 4);
+  const firstAc = new Map<string, number>();
+  for (const s of submissions) {
+    if (s.verdict !== 'OK') continue;
+    const key = keyOf(s);
+    const at = s.creationTimeSeconds * 1000;
+    if (!firstAc.has(key) || at < firstAc.get(key)!) firstAc.set(key, at);
+  }
+  const maxOf = (lo: number, hi: number) =>
+    Math.max(
+      -1,
+      ...problems
+        .filter((p) => {
+          const at = firstAc.get(p.key);
+          return p.rating !== null && at !== undefined && at >= lo && at < hi;
+        })
+        .map((p) => p.rating!),
+    );
+  const cutoff = now.getTime() - 28 * 86400000;
+  const recentCeiling = maxOf(cutoff, now.getTime() + 1);
+  const olderCeiling = maxOf(now.getTime() - 56 * 86400000, cutoff);
+  const band = recommendationDifficulty(problems, submissions, keyOf);
+  const target = band.maximum;
+  let weeksToTarget: number | null = null;
+  let basis: string;
+  if (recentCeiling < 0) {
+    basis = '近 28 天没有新 AC，暂无法外推难度走势';
+  } else if (olderCeiling < 0) {
+    basis = `近 28 天新 AC 最高 ${recentCeiling}；上月无样本，再积累一个月即可外推`;
+  } else if (recentCeiling >= target) {
+    basis = `近 28 天新 AC 最高 ${recentCeiling}，已达当前推荐带上限 ${target}`;
+  } else {
+    const slopePerWeek = (recentCeiling - olderCeiling) / 4;
+    if (slopePerWeek <= 0) {
+      basis = `近两个月新 AC 难度持平（${olderCeiling} → ${recentCeiling}）；提升独立完成速率后难度带会自然上移`;
+    } else {
+      weeksToTarget = Math.min(52, Math.ceil((target - recentCeiling) / slopePerWeek));
+      basis = `近两个月新 AC 难度增速约 ${Math.round(slopePerWeek)}/周；按当前节奏约 ${weeksToTarget} 周稳定达到 ${target}`;
+    }
+  }
+  return { pacePerWeek, recentCeiling, weeksToTarget, target, basis };
 }
 export function chooseNewProblems(
   catalog: Catalog['problems'],

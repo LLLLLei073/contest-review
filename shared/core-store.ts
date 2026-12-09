@@ -36,9 +36,13 @@ import {
   recommendationDifficulty,
   weakTags,
   categories,
+  paceByBand,
+  forecastLine,
   type Catalog,
   type DailyPlan,
+  type PaceBand,
   type TrainingDay,
+  type TrainingForecast,
 } from './training.js';
 import { xcpcRecordSchema } from './xcpc.js';
 import {
@@ -851,6 +855,35 @@ export class CoreStore {
       }
       for (const day of affected) this.reconcileAcceptedRedo(profile, day);
     });
+  }
+  /**
+   * AcM 自动确认评价（autoConfirmEval 开启时由同步流程调用）：
+   * 当日计划中处于待评价、且当日有同题 AcM OK 的题，自动记录 independent 推进复习。
+   * minutes=0（判题数据不含耗时），note 标注来源；提示污染的题仍会被 attempt 降级为 hint。
+   */
+  autoConfirmAcm(profile: string, now = new Date()): string[] {
+    const day = localDay(now);
+    const keys = (this.get<DailyPlan>('daily_plans', profile, day)?.review ?? []).map((item) => item.key);
+    const confirmed: string[] = [];
+    for (const key of keys) {
+      const current = this.review(profile, key);
+      if (current.awaitingEvaluation?.date !== day || current.lastEvaluatedDay === day) continue;
+      const hasAcmAcToday = this.all<CFSubmission>('submissions', profile).some(
+        (s) =>
+          s.source === 'acm' &&
+          s.verdict === 'OK' &&
+          `${s.contestId}:${s.problem.index}` === key &&
+          localDay(new Date(s.creationTimeSeconds * 1000)) === day,
+      );
+      if (!hasAcmAcToday) continue;
+      try {
+        this.attempt(profile, key, { result: 'independent', minutes: 0, note: 'AcM 自动确认' }, now);
+        confirmed.push(key);
+      } catch {
+        // 单题失败（状态突变等）不阻塞其余题目的自动确认
+      }
+    }
+    return confirmed;
   }
   enrichAtcoder(profile: string) {
     const meta = this.externalGet<{
@@ -2073,6 +2106,52 @@ export class CoreStore {
       this.statisticsMemo = { epoch: this.writeEpoch, map: new Map() };
     this.statisticsMemo.map.set(key, result);
     return result;
+  }
+  /** 各难度带的已评价耗时中位数（分钟），供评价表单展示「同难度通常约 X 分钟」。 */
+  pace(): PaceBand[] {
+    const profiles = [
+      this.active(),
+      ...this.atcoderHandles().map(atcoderProfile),
+      ...this.luoguUsers().map(luoguProfile),
+    ];
+    const attempts = profiles.flatMap((h) => this.all<Attempt>('attempts', h));
+    const problems = profiles.flatMap((h) => this.all<Problem>('problems', h));
+    return paceByBand(attempts, problems);
+  }
+  /** 未来 14 天的到期复习分布（首桶为已到期/今天），供训练概览渲染队列条形图。 */
+  upcomingReviews(now = new Date()): { date: string; count: number }[] {
+    const profiles = [
+      this.active(),
+      ...this.atcoderHandles().map(atcoderProfile),
+      ...this.luoguUsers().map(luoguProfile),
+    ];
+    const today = localDay(now);
+    const days = Array.from({ length: 14 }, (_, i) =>
+      localDay(new Date(now.getTime() + (i + 1) * 86400000)),
+    );
+    const counts = new Map<string, number>(days.map((d) => [d, 0]));
+    counts.set(today, 0);
+    for (const h of profiles)
+      for (const p of this.problems(h)) {
+        const r = p.review;
+        if (r.ignored || r.status !== 'reviewing' || !r.nextReview) continue;
+        const day = localDay(new Date(r.nextReview));
+        const bucket = day <= today ? today : counts.has(day) ? day : null;
+        if (bucket) counts.set(bucket, (counts.get(bucket) ?? 0) + 1);
+      }
+    return [...counts].map(([date, count]) => ({ date, count }));
+  }
+  /** 目标线预测：独立完成速率 + 近两个月新 AC 难度增速的线性外推。 */
+  forecast(now = new Date()): TrainingForecast {
+    const profiles = [
+      this.active(),
+      ...this.atcoderHandles().map(atcoderProfile),
+      ...this.luoguUsers().map(luoguProfile),
+    ];
+    const problems = profiles.flatMap((h) => this.all<Problem>('problems', h));
+    const submissions = profiles.flatMap((h) => this.all<CFSubmission>('submissions', h));
+    const trend = this.combinedStatistics('all', now).trend;
+    return forecastLine(problems, submissions, trend, problemKey, now);
   }
   latestJob(h: string) {
     return this.all<SyncJob>('jobs', h).at(-1) || null;

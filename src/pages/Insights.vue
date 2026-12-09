@@ -5,6 +5,7 @@ import { api, browserMode, dataRevision, fullDate, loadSettings, notify, setting
 import type { SyncJob } from '../../shared/domain';
 import type { InsightsPayload } from '../../shared/insights';
 import RadarChart from '../components/charts/RadarChart.vue';
+import DataCenterTabs from '../components/DataCenterTabs.vue';
 
 const route = useRoute(),
   router = useRouter();
@@ -17,6 +18,13 @@ watch(
   { immediate: true },
 );
 const insights = ref<InsightsPayload | null>(null);
+const forecast = ref<{
+  pacePerWeek: number;
+  recentCeiling: number;
+  weeksToTarget: number | null;
+  target: number;
+  basis: string;
+} | null>(null);
 const error = ref('');
 const loading = ref(true);
 const busy = ref('');
@@ -73,17 +81,24 @@ async function load() {
   } finally {
     if (alive && serial === loadSerial) loading.value = false;
   }
+  // 次要数据：外推失败不阻塞总览
+  try {
+    forecast.value = await api<NonNullable<typeof forecast.value>>('/training/forecast');
+  } catch {}
 }
 
 async function refresh() {
   await load();
-  notify('数据总览已刷新');
+  notify('数据中心已刷新');
 }
 
 const running = computed(() =>
   [cfJob.value, atcoderJob.value, luoguJob.value].some((j) => j?.status === 'running'),
 );
+const jobOf = (platform: 'cf' | 'atcoder' | 'luogu') =>
+  platform === 'cf' ? cfJob.value : platform === 'atcoder' ? atcoderJob.value : luoguJob.value;
 
+// 同步动作统一收敛到设置页；这里绑定成功后自动触发一次增量同步，卡片只展示状态。
 async function bindHandle() {
   busy.value = 'cf';
   error.value = '';
@@ -92,7 +107,8 @@ async function bindHandle() {
     await loadSettings();
     handle.value = settings.value.activeHandle;
     await load();
-    notify('Codeforces 用户名已绑定，点击「同步数据」导入提交');
+    notify('Codeforces 用户名已绑定，正在后台同步提交');
+    void sync('cf');
   } catch (e) {
     error.value = (e as Error).message;
   } finally {
@@ -108,7 +124,8 @@ async function bindAtcoder() {
     await loadSettings();
     atcoderHandle.value = settings.value.activeAtcoder ?? '';
     await load();
-    notify('AtCoder 用户名已绑定，点击「同步数据」导入提交');
+    notify('AtCoder 用户名已绑定，正在后台同步提交');
+    void sync('atcoder');
   } catch (e) {
     error.value = (e as Error).message;
   } finally {
@@ -126,7 +143,8 @@ async function bindLuogu() {
     luoguUser.value = data.user;
     await loadSettings();
     await load();
-    notify(`洛谷用户 ${data.user?.name ?? ''} 已绑定`);
+    notify(`洛谷用户 ${data.user?.name ?? ''} 已绑定，正在后台同步提交`);
+    void sync('luogu');
   } catch (e) {
     error.value = (e as Error).message;
   } finally {
@@ -322,13 +340,14 @@ onBeforeUnmount(() => {
   <div class="page-head">
     <div>
       <div class="eyebrow">ALL PLATFORMS, ONE VIEW</div>
-      <h1>数据总览</h1>
+      <h1>数据中心</h1>
       <p>绑定各平台账号，把 Codeforces、AtCoder 与洛谷的训练数据放在同一页。</p>
     </div>
     <div class="button-row">
       <button :disabled="loading || running" @click="refresh">{{ loading ? '加载中…' : '刷新数据' }}</button>
     </div>
   </div>
+  <DataCenterTabs />
   <div v-if="error" class="alert error" role="alert">{{ error }}</div>
   <div v-if="!loading && insights && !anyBound" class="alert">
     还没有绑定任何平台账号：在下方卡片输入用户名即可绑定，或在
@@ -372,29 +391,17 @@ onBeforeUnmount(() => {
             <dd>{{ formatDateTime(accountOf(platform)!.lastSync) }}</dd>
           </div>
         </dl>
-        <button class="primary" :disabled="busy === platform || running" @click="sync(platform)">
-          {{
-            platform === 'cf'
-              ? cfJob?.status === 'running'
-                ? `同步中 · ${cfJob.message}`
-                : '同步数据'
-              : platform === 'atcoder'
-                ? atcoderJob?.status === 'running'
-                  ? `同步中 · ${atcoderJob.message}`
-                  : '同步数据'
-                : luoguJob?.status === 'running'
-                  ? `同步中 · ${luoguJob.message}`
-                  : '同步数据'
-          }}
-        </button>
         <p
-          v-if="
-            (platform === 'cf' ? cfJob : platform === 'atcoder' ? atcoderJob : luoguJob)?.status === 'failed'
-          "
-          class="account-error"
+          v-if="jobOf(platform)?.status === 'running'"
+          class="account-sync small subtle"
+          role="status"
         >
-          {{ (platform === 'cf' ? cfJob : platform === 'atcoder' ? atcoderJob : luoguJob)?.message }}
+          正在同步 · {{ jobOf(platform)?.message }}
         </p>
+        <p v-else-if="jobOf(platform)?.status === 'failed'" class="account-error">
+          {{ jobOf(platform)?.message }}
+        </p>
+        <RouterLink class="account-manage" to="/settings?view=sync">管理同步 →</RouterLink>
       </template>
       <template v-else>
         <p class="account-hint">
@@ -475,6 +482,18 @@ onBeforeUnmount(() => {
           <strong>{{ accountOf('luogu')?.officialSolved ?? accountOf('luogu')?.solved ?? '—' }}</strong>
         </div>
       </div>
+    </section>
+
+    <section class="panel insight-panel" aria-label="目标线预测">
+      <div class="section-head"><h2>目标线预测</h2></div>
+      <p v-if="forecast" class="forecast-line">
+        按当前节奏每周独立完成约 <strong>{{ forecast.pacePerWeek }}</strong> 题重做<template
+          v-if="forecast.weeksToTarget !== null"
+          >，预计约 <strong>{{ forecast.weeksToTarget }}</strong> 周稳定达到难度
+          <strong>{{ forecast.target }}</strong></template
+        >。
+      </p>
+      <p class="small subtle">{{ forecast?.basis ?? '绑定账号并积累练习后，这里会外推难度走势。' }}</p>
     </section>
 
     <section v-if="insights.battles.total" class="panel insight-panel">
@@ -684,6 +703,14 @@ onBeforeUnmount(() => {
   color: var(--danger);
   font-size: 12px;
 }
+.account-sync {
+  margin: 0;
+}
+.account-manage {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--green);
+}
 .account-note {
   color: var(--muted);
   font-size: 12px;
@@ -691,6 +718,13 @@ onBeforeUnmount(() => {
 .insight-panel {
   padding: 16px;
   margin-bottom: 16px;
+}
+.forecast-line {
+  margin: 0 0 8px;
+}
+.forecast-line strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--highlight);
 }
 .insight-metrics {
   grid-template-columns: repeat(6, 1fr);

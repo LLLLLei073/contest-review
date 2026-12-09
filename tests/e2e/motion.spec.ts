@@ -44,7 +44,7 @@ test('navigation spring, chart endpoint and reduced-motion fallback', async ({ p
       return marker && link ? Math.abs(marker.y - link.y) : 100;
     })
     .toBeLessThan(2);
-  await page.locator('.sidebar nav').getByRole('link', { name: '数据总览' }).click();
+  await page.locator('.sidebar nav').getByRole('link', { name: '数据中心' }).click();
   await page.locator('.sidebar nav').getByRole('link', { name: '今日训练' }).click();
   await expect
     .poll(async () => {
@@ -62,7 +62,7 @@ test('navigation spring, chart endpoint and reduced-motion fallback', async ({ p
   await page.getByRole('button', { name: '同步状态' }).click();
   await page.getByRole('button', { name: '开始首次同步' }).click();
   await expect(page.getByText('同步完成', { exact: true })).toBeVisible({ timeout: 20000 });
-  await page.locator('.sidebar nav').getByRole('link', { name: '数据总览' }).click();
+  await page.locator('.sidebar nav').getByRole('link', { name: '数据中心' }).click();
   const radar = page.locator('.mastery-radar');
   await expect(radar).toBeVisible();
   await expect
@@ -79,7 +79,7 @@ test('navigation spring, chart endpoint and reduced-motion fallback', async ({ p
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.locator('.sidebar nav').getByRole('link', { name: '今日训练' }).click();
-  await page.locator('.sidebar nav').getByRole('link', { name: '数据总览' }).click();
+  await page.locator('.sidebar nav').getByRole('link', { name: '数据中心' }).click();
   await expect(radar).toBeVisible();
   const reduced = await radar.evaluate((svg) => {
     const score = Number(svg.getAttribute('data-target-scores')!.split(',')[0]);
@@ -99,7 +99,7 @@ test('navigation spring, chart endpoint and reduced-motion fallback', async ({ p
       return marker && link ? Math.abs(marker.x - link.x) + Math.abs(marker.y - link.y) : 100;
     })
     .toBeLessThan(2);
-  for (const label of ['今日训练', '错题库', '比赛复盘', '训练统计']) {
+  for (const label of ['今日训练', '错题库', '比赛复盘', '数据中心']) {
     await page.locator('.sidebar nav').getByRole('link', { name: label }).click();
     await expect(page.locator('.page-head h1')).toContainText(label);
     await expect
@@ -130,10 +130,15 @@ test('entry and navigation are immediately interactive without blocking scenes',
   await page.goto(info.project.name === 'pages' ? './#/' : '/');
   await expect(page.locator('.opening-intro, .page-scene, .switch-surface__veil')).toHaveCount(0);
   await expect(page.locator('.app-shell')).not.toHaveAttribute('inert', '');
-  await page.locator('.sidebar nav').getByRole('link', { name: '训练统计' }).click();
-  await expect(page).toHaveURL(/statistics/);
+  // 阻塞期只有侧栏可点：先导航到数据中心（/insights），放行后内容渲染，
+  // 再经两页共用的切换条进入训练统计。
+  await page.locator('.sidebar nav').getByRole('link', { name: '数据中心' }).click();
+  await expect(page).toHaveURL(/insights/);
   if (info.project.name !== 'pages') await expect(page.getByText('正在打开训练空间…')).toBeVisible();
   release();
+  await expect(page.getByRole('heading', { name: '数据中心', exact: true })).toBeFocused();
+  await page.getByRole('link', { name: '训练统计', exact: true }).click();
+  await expect(page).toHaveURL(/statistics/);
   await expect(page.getByRole('heading', { name: '训练统计', exact: true })).toBeFocused();
   await page.getByRole('button', { name: '练习趋势', exact: true }).click();
   await expect(page).toHaveURL(/view=activity/);

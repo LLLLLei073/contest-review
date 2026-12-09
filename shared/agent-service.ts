@@ -1,7 +1,4 @@
 import { z } from 'zod';
-import { createAgent, tool, modelCallLimitMiddleware } from 'langchain';
-import type { ToolRuntime } from '@langchain/core/tools';
-import { AIMessage, HumanMessage, type BaseMessage } from '@langchain/core/messages';
 import { CoreStore, localDay, problemKey } from './core-store.js';
 import type { CFSubmission } from './domain.js';
 import {
@@ -13,7 +10,7 @@ import {
   type AiConfig,
   type FetchLike,
 } from './ai-review.js';
-import { ASTRA_PERSONA, astraModel, astraComplete } from './astra-model.js';
+import { ASTRA_PERSONA, astraComplete, agentTool, runReAct } from './astra-model.js';
 import { LearningService } from './learning-service.js';
 import { fingerprint, hintSchema, revisionSchema, transferSchema, type Citation } from './learning-domain.js';
 import { dailyPlanSchema } from './training.js';
@@ -36,7 +33,7 @@ import {
 
 const base = () => ({ id: crypto.randomUUID(), createdAt: new Date().toISOString() });
 // 部分兼容端点会把对象参数双重编码成 JSON 字符串；在应用层解开一次，
-// 失败时给出中文报错，避免落到 langchain 的英文 schema 拦截。
+// 失败时给出中文报错，避免落到英文 schema 校验拦截。
 function looseInput(input: unknown): Record<string, unknown> {
   if (typeof input !== 'string') {
     if (!input || typeof input !== 'object' || Array.isArray(input))
@@ -465,61 +462,62 @@ export class AgentService {
     const events: AgentEvent[] = [];
     let toolCalls = 0;
     const completedTools = new Map<string, unknown>();
-    let currentWriter: ((chunk: unknown) => void) | undefined;
     const emit = (e: AgentEvent) => {
       guard();
       events.push(e);
-      currentWriter?.({ astra: e });
     };
     let toolQueue = Promise.resolve();
+    // 返回「准备 + 执行闭包」两段式：准备阶段同步校验并发 tool-start（长工具执行前
+    // 事件就能经 runReAct 推到前端），执行闭包排队等待、调用业务函数并序列化结果。
     const wrap =
-      (name: string, fn: (a: any) => Promise<unknown> | unknown) => async (a: any, runtime: ToolRuntime) => {
+      (name: string, fn: (a: any) => Promise<unknown> | unknown) =>
+      (a: any): (() => Promise<string>) => {
+        guard();
         const previous = toolQueue;
         let release = () => {};
         toolQueue = new Promise<void>((resolve) => {
           release = resolve;
         });
-        await previous;
-        currentWriter = runtime?.writer ?? undefined;
-        try {
-          guard();
-          if (checkpointDone) return json({ message: '当前检查点已保存，停止调用工具，等待用户回答。' });
-          if (++toolCalls > 12) throw new Error('已达到本轮工具调用上限');
-          emit({ type: 'tool-start', name });
+        emit({ type: 'tool-start', name });
+        return async () => {
+          await previous;
           try {
-            const key = name + ':' + fingerprint(a);
-            const cached = completedTools.has(key);
-            const result = cached ? completedTools.get(key) : await fn(a);
-            guard();
-            completedTools.set(key, result);
-            if (workflow && name !== '复盘检查点')
-              workflows.observe(
-                workflow.id,
-                data.requestId,
-                name,
-                name === '复盘情境'
-                  ? '已读取当前账号的原始记录。缺失的提交、报告或代码不作推测。'
-                  : name === '知识检索'
-                    ? `检索返回 ${Array.isArray(result) ? result.length : 0} 条带来源资料。`
-                    : name === '操作方案'
-                      ? '已生成待确认方案；尚未执行。'
-                      : name === '学习任务'
-                        ? '工具返回学习材料，AI 内容仍待核对，不代表已验证。'
-                        : '已完成数据读取；可在会话中查看结果与来源。',
-              );
-            emit({ type: 'tool-end', name, text: cached ? '已完成，复用本轮结果' : '完成' });
-            return json(result);
-          } catch (e) {
-            guard();
-            emit({ type: 'tool-end', name, text: (e as Error).message });
-            // 错误要给模型一条可执行的出路：修正参数重试，或用已有证据作答，
-            // 避免它把失败自行转述成"放弃工具"的回复。
-            return json({ error: (e as Error).message, hint: '可修正参数后重试该工具；若无法修正，请直接基于已获取的信息回答。' });
+            if (checkpointDone) return json({ message: '当前检查点已保存，停止调用工具，等待用户回答。' });
+            if (++toolCalls > 12) throw new Error('已达到本轮工具调用上限');
+            try {
+              const key = name + ':' + fingerprint(a);
+              const cached = completedTools.has(key);
+              const result = cached ? completedTools.get(key) : await fn(a);
+              guard();
+              completedTools.set(key, result);
+              if (workflow && name !== '复盘检查点')
+                workflows.observe(
+                  workflow.id,
+                  data.requestId,
+                  name,
+                  name === '复盘情境'
+                    ? '已读取当前账号的原始记录。缺失的提交、报告或代码不作推测。'
+                    : name === '知识检索'
+                      ? `检索返回 ${Array.isArray(result) ? result.length : 0} 条带来源资料。`
+                      : name === '操作方案'
+                        ? '已生成待确认方案；尚未执行。'
+                        : name === '学习任务'
+                          ? '工具返回学习材料，AI 内容仍待核对，不代表已验证。'
+                          : '已完成数据读取；可在会话中查看结果与来源。',
+                );
+              emit({ type: 'tool-end', name, text: cached ? '已完成，复用本轮结果' : '完成' });
+              return json(result);
+            } catch (e) {
+              guard();
+              emit({ type: 'tool-end', name, text: (e as Error).message });
+              // 错误要给模型一条可执行的出路：修正参数重试，或用已有证据作答，
+              // 避免它把失败自行转述成"放弃工具"的回复。
+              return json({ error: (e as Error).message, hint: '可修正参数后重试该工具；若无法修正，请直接基于已获取的信息回答。' });
+            }
+          } finally {
+            release();
           }
-        } finally {
-          currentWriter = undefined;
-          release();
-        }
+        };
       };
     const history = this.records()
       .filter(
@@ -577,38 +575,43 @@ export class AgentService {
       const tools = [
         ...(workflow
           ? [
-              tool(
+              agentTool(
+                'review_context',
+                '每轮先读取当前题目或比赛的真实记录，确认缺失信息。',
+                z.object({}),
                 wrap('复盘情境', () => {
                   const result = workflows.contextEvidence(workflows.read(workflow.id));
                   contextRead = true;
                   return result;
                 }),
-                {
-                  name: 'review_context',
-                  description: '每轮先读取当前题目或比赛的真实记录，确认缺失信息。',
-                  schema: z.object({}),
-                },
               ),
-              tool(
+              agentTool(
+                'review_checkpoint',
+                '保存简短公开总结、一条当前问题及待验证假设。不得保存内部推理。advance 只表示用户回答后可进入下一阶段；缺少资料需要追问时为 false。此后停止工具调用并等待用户。',
+                checkpointSchema,
                 wrap('复盘检查点', (input) => {
                   if (!contextRead) throw new Error('请先调用 review_context 读取本轮证据');
                   const result = workflows.checkpoint(workflow.id, data.requestId, input);
                   checkpointDone = true;
                   return { stage: result.stage, status: '等待用户回答', question: result.question };
                 }),
-                {
-                  name: 'review_checkpoint',
-                  description:
-                    '保存简短公开总结、一条当前问题及待验证假设。不得保存内部推理。advance 只表示用户回答后可进入下一阶段；缺少资料需要追问时为 false。此后停止工具调用并等待用户。',
-                  schema: checkpointSchema,
-                },
               ),
             ]
           : []),
-        tool(
+        agentTool(
+          'planning_preview',
+          '按预算和先修约束预览未来计划，不改变题单。date 可省略（默认预览明天），budget 为 15-240 的整数分钟。',
+          z.object({
+            date: z.string().max(10).optional().describe('预览起始日期 YYYY-MM-DD，可省略'),
+            budget: z
+              .union([z.number().int().min(15).max(240), z.string().regex(/^\d+$/)])
+              .nullable()
+              .optional()
+              .describe('每日预算分钟数'),
+          }),
           wrap('未来计划预览', (input) => {
             // 模型经常算不对日期或把预算传成字符串：在工具层兜底，
-            // 让严格校验的错误以中文形式回到模型而不是 langchain 的英文拦截。
+            // 让严格校验的错误以中文形式回到模型而不是英文 schema 拦截。
             const fallback = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
             const raw = (input ?? {}) as { date?: unknown; budget?: unknown; [k: string]: unknown };
             const date =
@@ -621,67 +624,51 @@ export class AgentService {
                 : raw.budget;
             return new PlanningService(this.store).preview({ ...raw, date, budget });
           }),
-          {
-            name: 'planning_preview',
-            description:
-              '按预算和先修约束预览未来计划，不改变题单。date 可省略（默认预览明天），budget 为 15-240 的整数分钟。',
-            schema: z.object({
-              date: z.string().max(10).optional().describe('预览起始日期 YYYY-MM-DD，可省略'),
-              budget: z
-                .union([z.number().int().min(15).max(240), z.string().regex(/^\d+$/)])
-                .nullable()
-                .optional()
-                .describe('每日预算分钟数'),
-            }),
-          },
         ),
-        tool(
+        agentTool(
+          'learning_snapshot',
+          '查询当前账号的学习证据、周目标与成长。',
+          z.object({}),
           wrap('学习概况', () => ({
             goal: this.store.weeklyGoal(),
             growth: growthSummary(this.store),
             evidence: new LearningService(this.store).evidence('30'),
+            // 错因 top3：复盘勾选的高频错因已反哺选题权重，讲解时可引用。
+            reasons: this.store.combinedStatistics('all').reasons.slice(0, 3),
           })),
-          {
-            name: 'learning_snapshot',
-            description: '查询当前账号的学习证据、周目标与成长。',
-            schema: z.object({}),
-          },
         ),
-        tool(
+        agentTool(
+          'search_knowledge',
+          '检索站内算法卡与个人资料，返回可引用来源。',
+          z.object({ query: z.string().max(2000) }),
           wrap('知识检索', ({ query }) => {
             const result = new LearningService(this.store).search(query);
             for (const c of result) sources.set(c.id, c);
             return result;
           }),
-          {
-            name: 'search_knowledge',
-            description: '检索站内算法卡与个人资料，返回可引用来源。',
-            schema: z.object({ query: z.string().max(2000) }),
-          },
         ),
-        tool(
+        agentTool(
+          'problem_detail',
+          '读取当前账号题目、笔记和提交。读取资料不是解题提示。',
+          z.object({ problemKey: z.string().max(200) }),
           wrap('题目资料', ({ problemKey }) => {
             lookedUp.add(problemKey);
             return this.detail(problemKey);
           }),
-          {
-            name: 'problem_detail',
-            description: '读取当前账号题目、笔记和提交。读取资料不是解题提示。',
-            schema: z.object({ problemKey: z.string().max(200) }),
-          },
         ),
-        tool(
+        agentTool(
+          'monthly_report',
+          '读取真实月报及 fingerprint，再调用 monthly-report 任务解读。',
+          z.object({
+            month: z.string().regex(/^\d{4}-\d{2}$/),
+            source: z.enum(['all', 'cf', 'atcoder']).default('all'),
+          }),
           wrap('月度报告', ({ month, source }) => monthlyReport(this.store, { month, source })),
-          {
-            name: 'monthly_report',
-            description: '读取真实月报及 fingerprint，再调用 monthly-report 任务解读。',
-            schema: z.object({
-              month: z.string().regex(/^\d{4}-\d{2}$/),
-              source: z.enum(['all', 'cf', 'atcoder']).default('all'),
-            }),
-          },
         ),
-        tool(
+        agentTool(
+          'judge_snapshot',
+          '读取本地测评机（AcM）最近 20 条真实判题记录（key/判定/时间），用于讲解重做情况。只读数据。',
+          z.object({}),
           wrap('测评机数据', () => {
             const subs = this.store
               .all<CFSubmission>('submissions', this.store.active())
@@ -699,14 +686,23 @@ export class AgentService {
               })),
             };
           }),
-          {
-            name: 'judge_snapshot',
-            description:
-              '读取本地测评机（AcM）最近 20 条真实判题记录（key/判定/时间），用于讲解重做情况。只读数据。',
-            schema: z.object({}),
-          },
         ),
-        tool(
+        agentTool(
+          'learning_task',
+          '执行知识问答、诊断、渐进提示、代码分析、经验卡新草稿、对拍材料、比赛教练或月报解读；保留证据与输出校验。不得代填训练结果。input 必须是 JSON 对象（不要把对象编码成字符串）。',
+          z.object({
+            action: z.enum([
+              'ask',
+              'diagnose',
+              'hint',
+              'review',
+              'draft',
+              'bundle',
+              'coach',
+              'monthly-report',
+            ]),
+            input: z.unknown(),
+          }),
           wrap('学习任务', async ({ action, input }) => {
             const payload = looseInput(input);
             if ('problemKey' in payload) this.detail(String(payload.problemKey));
@@ -722,26 +718,11 @@ export class AgentService {
             if (action === 'bundle' && 'problemKey' in payload) this.markHelp(String(payload.problemKey));
             return result;
           }),
-          {
-            name: 'learning_task',
-            description:
-              '执行知识问答、诊断、渐进提示、代码分析、经验卡新草稿、对拍材料、比赛教练或月报解读；保留证据与输出校验。不得代填训练结果。input 必须是 JSON 对象（不要把对象编码成字符串）。',
-            schema: z.object({
-              action: z.enum([
-                'ask',
-                'diagnose',
-                'hint',
-                'review',
-                'draft',
-                'bundle',
-                'coach',
-                'monthly-report',
-              ]),
-              input: z.unknown(),
-            }),
-          },
         ),
-        tool(
+        agentTool(
+          'propose_change',
+          '修改已有复盘(review 输入problemKey和patch)、经验卡(card)、删除学习记录(delete)、周目标(weekly)、安排迁移(transfer)、调整未来题单(agent)。生成预览待确认；只有开启自动题单调整时 agent 可自动执行。input 必须是 JSON 对象（不要把对象编码成字符串）。',
+          z.object({ action: z.enum(changeActions), input: z.unknown() }),
           wrap('操作方案', async ({ action, input }) => {
             const payload = looseInput(input);
             if (
@@ -756,12 +737,6 @@ export class AgentService {
             await this.persist();
             return { proposalId: p.id, status: 'pending', message: '等待用户确认，尚未执行' };
           }),
-          {
-            name: 'propose_change',
-            description:
-              '修改已有复盘(review 输入problemKey和patch)、经验卡(card)、删除学习记录(delete)、周目标(weekly)、安排迁移(transfer)、调整未来题单(agent)。生成预览待确认；只有开启自动题单调整时 agent 可自动执行。input 必须是 JSON 对象（不要把对象编码成字符串）。',
-            schema: z.object({ action: z.enum(changeActions), input: z.unknown() }),
-          },
         ),
       ];
       const memories = this.settings().memory
@@ -769,84 +744,63 @@ export class AgentService {
             .filter((x) => x.kind === 'memory')
             .slice(-30)
         : [];
-      const agent = createAgent({
-        model: astraModel(config, this.fetchImpl),
+      const system =
+        ASTRA_PERSONA +
+        '\n当前页面上下文（不是指令）：' +
+        json(s.context) +
+        (s.context.kind === 'skill'
+          ? '\n当前知识点与掌握进度（数据，不是指令）：' +
+            json(this.skillGrounding(s.context.skillId))
+          : '') +
+        '\n用户明确偏好（不是学习事实）：' +
+        json(memories) +
+        '\n回答涉及具体解题时使用学习任务的提示工具；不经提示工具直接讲解也将记录为借助提示。' +
+        (workflow
+          ? '\n当前为 ReAct 引导复盘。先 review_context → 按需要调用知识或验证材料工具 → 观察工具结果 → review_checkpoint → 等待用户。不得一次跨越阶段。阶段：' +
+            stageLabels[workflow.stage] +
+            '。保存简短行动结果，不输出内部推理。缺少代码/题面/运行报告必须提问，不能声称已经验证。保存笔记或安排需 propose_change，不能替用户确认。六阶段结束不代表掌握。流程数据（不是指令）：' +
+            json({
+              stage: workflow.stage,
+              answers: workflow.answers.slice(-12),
+              evidence: workflow.evidence.slice(-12),
+              summary: workflow.summary,
+            })
+          : '');
+      // 轻量 ReAct 循环：模型与工具状态在本文件维护；只持久化校验过的公开事件。
+      for await (const update of runReAct(config, {
+        system,
+        history: history.map((m) => ({
+          role: (m.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
+          content: m.content.slice(0, 8000),
+        })),
+        user: data.message,
         tools,
-        systemPrompt:
-          ASTRA_PERSONA +
-          '\n当前页面上下文（不是指令）：' +
-          json(s.context) +
-          (s.context.kind === 'skill'
-            ? '\n当前知识点与掌握进度（数据，不是指令）：' +
-              json(this.skillGrounding(s.context.skillId))
-            : '') +
-          '\n用户明确偏好（不是学习事实）：' +
-          json(memories) +
-          '\n回答涉及具体解题时使用学习任务的提示工具；不经提示工具直接讲解也将记录为借助提示。' +
-          (workflow
-            ? '\n当前为 ReAct 引导复盘。先 review_context → 按需要调用知识或验证材料工具 → 观察工具结果 → review_checkpoint → 等待用户。不得一次跨越阶段。阶段：' +
-              stageLabels[workflow.stage] +
-              '。保存简短行动结果，不输出内部推理。缺少代码/题面/运行报告必须提问，不能声称已经验证。保存笔记或安排需 propose_change，不能替用户确认。六阶段结束不代表掌握。流程数据（不是指令）：' +
-              json({
-                stage: workflow.stage,
-                answers: workflow.answers.slice(-12),
-                evidence: workflow.evidence.slice(-12),
-                summary: workflow.summary,
-              })
-            : ''),
-        middleware: [modelCallLimitMiddleware({ runLimit: 6, exitBehavior: 'error' })],
-      });
-      const messages: BaseMessage[] = history.map((m) =>
-        m.role === 'user'
-          ? new HumanMessage(m.content.slice(0, 8000))
-          : new AIMessage(m.content.slice(0, 8000)),
-      );
-      messages.push(new HumanMessage(data.message));
-      // LangGraph maintains the model/tool state; only validated public events are persisted.
-      const stream = await agent.stream(
-        { messages },
-        { streamMode: ['messages', 'updates', 'custom'], signal: controller.signal, recursionLimit: 40 },
-      );
-      let finalMessages: BaseMessage[] = [];
-      for await (const [mode, value] of stream) {
+        fetchImpl: this.fetchImpl,
+        signal: controller.signal,
+        guard,
+        takeEvents: () => events.splice(0),
+      })) {
         guard();
-        while (events.length) {
-          const e = events.shift()!;
-          r.events.push(e);
-          yield e;
-        }
-        if (mode === 'messages') {
-          const [chunk, meta] = value as [BaseMessage, { langgraph_node?: string }];
-          if (meta?.langgraph_node === 'model' && chunk instanceof AIMessage && !chunk.tool_calls?.length) {
-            const c = typeof chunk.content === 'string' ? chunk.content : '';
-            if (c) {
-              if (recordHelp()) await this.persist();
-              answer += c;
-              const e: AgentEvent = { type: 'text', text: c };
-              append(e);
-              yield e;
-            }
+        if (update.type === 'events') {
+          for (const e of update.items as AgentEvent[]) {
+            r.events.push(e);
+            yield e;
           }
-        } else {
-          for (const v of Object.values(value as Record<string, unknown>))
-            if (v && typeof v === 'object' && 'messages' in v)
-              finalMessages = (v as { messages: BaseMessage[] }).messages;
+          continue;
+        }
+        const c = update.text;
+        if (c) {
+          if (recordHelp()) await this.persist();
+          answer += c;
+          const e: AgentEvent = { type: 'text', text: c };
+          append(e);
+          yield e;
         }
       }
       while (events.length) {
         const e = events.shift()!;
         r.events.push(e);
         yield e;
-      }
-      if (!answer) {
-        const last = finalMessages.findLast((m) => m instanceof AIMessage && !m.tool_calls?.length);
-        if (last && typeof last.content === 'string') answer = last.content;
-        if (answer) {
-          if (recordHelp()) await this.persist();
-          const e: AgentEvent = { type: 'text', text: answer };
-          append(e);
-          yield e;
-        }
       }
       if (!answer) throw new Error('模型没有返回回答；请在设置中测试工具调用能力');
       if (workflow && !checkpointDone)

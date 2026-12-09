@@ -47,7 +47,8 @@ test('Pages confirms same-day AC before reflection and waits for subjective eval
   await expect(page.getByText('重做完成 · 待评价')).toBeVisible();
   await page.getByRole('button', { name: '手动评价' }).click();
   await page.getByLabel('耗时（分钟）').fill('15');
-  await page.getByRole('button', { name: '保存结果' }).click();
+  // 统一评价表单：有当天 AC 证据时按钮文案为「保存评价」。
+  await page.getByRole('button', { name: '保存评价' }).click();
   await expect(page.getByText('今日 AC')).toBeVisible();
   await page.getByRole('link', { name: '查看笔记' }).first().click();
   await expect(page.locator('.stage-track .done')).toHaveCount(1);

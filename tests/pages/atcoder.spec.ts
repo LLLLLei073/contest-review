@@ -101,6 +101,7 @@ test('Pages AtCoder-only flow keeps review, categories, report and backup in bro
   await expect(page.getByText('ATCODER / abc777_a')).toBeVisible();
   await page.getByText('数学', { exact: true }).first().click();
   await page.getByRole('button', { name: '保存笔记', exact: true }).click();
+  await page.locator('.sidebar nav').getByRole('link', { name: '数据中心' }).click();
   await page.getByRole('link', { name: '训练统计', exact: true }).click();
   await page.getByLabel('统计来源').selectOption('atcoder');
   await page.getByRole('link', { name: '查看算法领域掌握度' }).click();

@@ -22,6 +22,7 @@ import { knowledgeFor } from '../../shared/knowledge';
 import { useLearningState } from '../learningState';
 import { useSection } from '../sections';
 import LearningProblem from '../components/LearningProblem.vue';
+import AttemptForm, { type AttemptResult } from '../components/training/AttemptForm.vue';
 import { problemReturnLocation } from '../../shared/problem-filters';
 const { confirmDialog } = useConfirm();
 const route = useRoute(),
@@ -73,10 +74,17 @@ const data = ref<{
   snapshot = ref(''),
   error = ref(''),
   busy = ref(false);
-const attempt = ref<{ result: 'independent' | 'hint' | 'failed'; minutes: number; note: string }>({
-  result: 'independent',
-  minutes: 0,
-  note: '',
+// 评价结果单独留引用：ReviewProgress 的提示文案跟随当前选择。
+const attempt = ref<{ result: AttemptResult }>({ result: 'independent' });
+const attemptForm = ref<InstanceType<typeof AttemptForm> | null>(null);
+// 耗时参照：本题难度带的已评价中位分钟数（样本 ≥5 才展示）。
+const paceBands = ref<{ band: number | null; median: number; samples: number }[]>([]);
+const paceHint = computed(() => {
+  const rating = data.value?.problem.rating;
+  if (rating === null || rating === undefined) return '';
+  const band = Math.floor(rating / 100) * 100;
+  const hit = paceBands.value.find((b) => b.band === band);
+  return hit && hit.samples >= 5 ? `同难度（${band}）通常约 ${hit.median} 分钟` : '';
 });
 const evidence = computed(() =>
   data.value
@@ -121,6 +129,11 @@ async function load() {
       aiForm.value.language = draft.value.language;
     }
     void loadAiReviews();
+    void api<{ bands: { band: number | null; median: number; samples: number }[] }>('/training/pace')
+      .then((next) => {
+        paceBands.value = next.bands;
+      })
+      .catch(() => {});
   } catch (e) {
     error.value = (e as Error).message;
   }
@@ -256,13 +269,14 @@ async function toggleIgnore() {
   draft.value.ignored = !draft.value.ignored;
   await save();
 }
-async function submitAttempt() {
+async function submitAttempt(payload: { result: AttemptResult; minutes: number; note: string }) {
   busy.value = true;
   error.value = '';
   try {
-    await api('/problems/' + encodeURIComponent(key) + '/attempts', attempt.value);
+    await api('/problems/' + encodeURIComponent(key) + '/attempts', payload);
     await load();
-    attempt.value = { result: 'hint', minutes: 0, note: '' };
+    attemptForm.value?.reset();
+    attempt.value.result = draft.value.awaitingEvaluation ? 'independent' : 'hint';
     notify('评价已记录，复习安排已更新');
   } catch (e) {
     error.value = (e as Error).message;
@@ -670,33 +684,19 @@ onBeforeRouteUpdate((to) => {
                 : '先打开原题重做。没有当天 AC 时，可以记录借助提示或仍未做出。'
             }}
           </p>
-          <form @submit.prevent="submitAttempt">
-            <label
-              >重做结果<select v-model="attempt.result">
-                <option value="independent" :disabled="!draft.awaitingEvaluation">
-                  独立做对（需当天 AC）
-                </option>
-                <option value="hint">借助提示</option>
-                <option value="failed">仍未做出</option>
-              </select></label
-            ><label
-              >耗时（分钟）<input
-                v-model.number="attempt.minutes"
-                required
-                type="number"
-                min="0"
-                step="0.5" /></label
-            ><label
-              >新的发现<textarea
-                v-model="attempt.note"
-                rows="3"
-                placeholder="这次还有哪里不熟悉？"
-              ></textarea></label
-            ><button class="primary wide" :disabled="busy || dirty">
-              {{ draft.awaitingEvaluation ? '保存评价' : '记录尝试' }}
-            </button>
+          <AttemptForm
+            ref="attemptForm"
+            v-model:result="attempt.result"
+            :can-independent="!!draft.awaitingEvaluation"
+            :default-result="draft.awaitingEvaluation ? 'independent' : 'hint'"
+            :busy="busy"
+            :blocked="dirty"
+            :label="draft.awaitingEvaluation ? '保存评价' : '记录尝试'"
+            :pace-hint="paceHint"
+            @submit="submitAttempt"
+          >
             <p v-if="dirty" class="small unsaved">请先保存笔记，再记录重做结果。</p>
-          </form>
+          </AttemptForm>
         </section>
         <button class="quiet-button wide" :disabled="busy" @click="toggleIgnore">
           <EyeOff :size="16" />{{ draft.ignored ? '恢复此题' : '暂时忽略此题' }}
