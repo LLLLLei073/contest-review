@@ -12,11 +12,12 @@ import { generateBattleSummary } from '../../shared/battle-summary';
 import { monthlyReport } from '../../shared/monthly-report';
 import { listAiModels } from '../../shared/ai-models';
 import { attemptSchema, reviewSchema } from '../../shared/domain';
-import { contestReviewSchema, localDay } from '../../shared/core-store';
+import { contestReviewSchema } from '../../shared/core-store';
 import { browserRuntime } from './database';
 import { atcoderHandleSchema, atcoderProfile, atcoderNamespace } from '../../shared/atcoder';
 import { luoguUidSchema, luoguProfile } from '../../shared/luogu';
 import { buildInsights } from '../../shared/insights';
+import { queryProblems } from '../../shared/problem-query';
 import {
   acmConfigSchema,
   acmSettingsView,
@@ -432,31 +433,19 @@ export async function browserApi<T>(path: string, body?: unknown, method = 'GET'
           size: z.coerce.number().int().min(1).max(100).default(30),
         })
         .parse(Object.fromEntries(url.searchParams));
-      const rows = store
-        .combinedProblems()
-        .filter(
-          (p) =>
-            (q.ignored === 'yes' ? p.review.ignored : !p.review.ignored) &&
-            (q.source === 'all' || (p.source ?? 'cf') === q.source) &&
-            (!q.q || `${p.name} ${p.contestId ?? ''}${p.index}`.toLowerCase().includes(q.q.toLowerCase())) &&
-            (!q.tag || (p.source === 'atcoder' ? p.review.categories : p.tags).includes(q.tag)) &&
-            (!q.reason || p.review.reasons.includes(q.reason)) &&
-            (!q.status || p.review.status === q.status) &&
-            (!q.solved || p.solved === (q.solved === 'yes')) &&
-            (q.min === undefined || (p.rating !== null && p.rating >= q.min)) &&
-            (q.max === undefined || (p.rating !== null && p.rating <= q.max)) &&
-            (!q.contestId || p.contestId === q.contestId) &&
-            (!q.due ||
-              (p.review.status === 'reviewing' &&
-                !!p.review.nextReview &&
-                localDay(new Date(p.review.nextReview)) <= localDay(new Date()))),
-        );
-      rows.sort(
-        (a, b) =>
-          (a.review.nextReview || '9999').localeCompare(b.review.nextReview || '9999') ||
-          b.failures - a.failures ||
-          a.key.localeCompare(b.key),
-      );
+      const rows = queryProblems(store.combinedProblems(), {
+        q: q.q,
+        source: q.source,
+        tag: q.tag,
+        reason: q.reason,
+        status: q.status,
+        solved: q.solved,
+        ignored: q.ignored,
+        min: q.min,
+        max: q.max,
+        contestId: q.contestId,
+        due: q.due,
+      });
       result = {
         items: rows.slice((q.page - 1) * q.size, q.page * q.size),
         total: rows.length,

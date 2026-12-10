@@ -1,4 +1,9 @@
 import { test, expect } from '@playwright/test';
+import { forceClassicHome } from './helpers/classic';
+
+test.beforeEach(async ({ page }) => {
+  await forceClassicHome(page);
+});
 
 test('AcM judge bridge: settings roundtrip, sync lands submissions and review status advances', async ({
   page,

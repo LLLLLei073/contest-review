@@ -2433,7 +2433,8 @@ svg {
   padding: 0 25px 10px;
   align-items: center;
 }
-.mastery-radar {
+.mastery-radar,
+.card-radar {
   width: 100%;
   max-width: 350px;
 }
@@ -2443,7 +2444,8 @@ svg {
   stroke: var(--line);
   stroke-width: 1;
 }
-.radar-value {
+.radar-value,
+.card-radar-value {
   fill: color-mix(in srgb, var(--highlight) 33%, transparent);
   stroke: var(--highlight);
   stroke-width: 2;
@@ -2723,10 +2725,12 @@ button:not(:disabled):not(.contest-item):active,
     transform: none;
   }
 }
-.mastery-radar {
+.mastery-radar,
+.card-radar {
   overflow: visible;
 }
-.radar-value {
+.radar-value,
+.card-radar-value {
   fill: color-mix(in srgb, var(--highlight) 30%, transparent);
   stroke-width: 2.4;
 }

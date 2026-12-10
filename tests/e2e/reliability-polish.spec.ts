@@ -6,6 +6,11 @@ import { ReviewWorkflowService } from '../../shared/review-workflow';
 import type { AgentRecord } from '../../shared/agent-domain';
 import { mockCodeforces } from '../browser-fixture';
 import { acceptConfirm } from './helpers/confirm';
+import { forceClassicHome } from './helpers/classic';
+
+test.beforeEach(async ({ page }) => {
+  await forceClassicHome(page);
+});
 
 test('backup comparison, shared platform health and read-only continuation survive reload', async ({
   page,

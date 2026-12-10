@@ -62,4 +62,32 @@
 | F56 | PlanningService、PlanPreview：换题校验、版本解释、精确撤回          | planning/learning/agent 核心，planning E2E                                 |
 | F57 | planner-evaluation/outcomes、evaluate-planner：历史回放及后续观察   | planner-evaluation/planning 核心，合成回放报告                             |
 
+## Agent-First 主界面（F58–F68，2026-12-10）
+
+| ID  | 实现位置与可感知调整                                                | 验证入口                                                                   |
+| --- | ------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| F58 | artifact-domain、AgentService：卡片载荷、摘要上限与超限降级          | artifact 核心                                                               |
+| F59 | AgentService：`/agent/status` 在无账号/无 AI 时仍可读                | artifact 核心                                                               |
+| F60 | AgentService：`POST /agent/tool` 直调只读工具、写工具被拒            | artifact 核心                                                               |
+| F61 | AgentService：模型调用工具产出卡片，模型上下文只留摘要              | artifact 核心                                                               |
+| F62 | CoreStore：备份排除卡片、恢复校验不受影响                           | artifact 核心                                                               |
+| F63 | AgentHome：对话首页、快捷指令直调卡片、经典模式降级                 | agent-home E2E                                                              |
+| F64 | AgentView：错题库深链接的 Agent 视角卡片 + 经典页面                  | agent-home E2E，learning/knowledge-continuation E2E                        |
+| F65 | navigation、main：主入口改为智能对话，经典训练台保留在 /classic      | compact-layout、workflow E2E                                               |
+| F66 | useAgentChat：首页与伙伴页共用会话、卡片与提案逻辑                  | agent/agent-home E2E                                                        |
+| F67 | chat.css、AgentHome：窄屏侧栏显式排布，快捷指令不再把文字压成竖排    | agent-home E2E（1440px / 390px 截图）                                       |
+| F68 | planning E2E：等待今日题单渲染落定后再记录基线，计划撤回前后一致    | planning E2E（本地 + Pages）                                                 |
+
+## Phase 2：复盘与数据中心卡片化（F69–F75，2026-12-10）
+
+| ID  | 实现位置与可感知调整                                                | 验证入口                                                                   |
+| --- | ------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| F69 | agent-tools：新增 `contest_report`、`training_stats` 复合只读工具    | phase2-cards 核心                                                          |
+| F70 | AgentService：复盘卡复用 `contestPerformance` 赛时画像，含 CF 与 XCPC 复盘笔记 | phase2-cards 核心                                               |
+| F71 | AgentService：数据中心卡复用 `buildInsights` 与 `combinedStatistics` | phase2-cards 核心                                                        |
+| F72 | AgentService：`monthly_report` 模型路径同时产出月报卡片              | phase2-cards 核心                                                          |
+| F73 | AgentPanel、AgentContests、AgentInsights：两页追加 Agent 视角卡片    | agent-review E2E（本地 + Pages）                                            |
+| F74 | cards：复盘/数据中心/月报三张卡片；指标用 `.agent-stat` 独立类名     | agent-review E2E，insights E2E                                              |
+| F75 | agent-tools：三类卡片载荷的共享类型契约，工具与卡片共用               | phase2-cards 核心，vue-tsc                                                  |
+
 核心用例对应 `tests/*.test.ts`；浏览器用例对应 `tests/e2e/*.spec.ts` 与 `tests/pages/*.spec.ts`。具体日志、截图与未覆盖边界由总验证记录给出。

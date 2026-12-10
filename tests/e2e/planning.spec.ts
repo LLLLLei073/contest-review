@@ -36,6 +36,10 @@ test('offline-capable learning path and budget plan preview, apply, replace and 
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('planning_browser');
   await page.getByRole('link', { name: '今日训练', exact: true }).click();
+  // 今日题单为异步渲染，落定后再记录基线，否则会捕获到空列表。
+  await expect
+    .poll(() => page.locator('.daily-panel').nth(1).locator('.daily-task strong').count())
+    .toBeGreaterThan(0);
   const original = await page.locator('.daily-panel').nth(1).locator('.daily-task strong').allTextContents();
   await page.getByRole('button', { name: '计划', exact: true }).click();
   // 目标知识点在「高级」折叠内，展开后勾选。

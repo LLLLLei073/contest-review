@@ -2177,7 +2177,10 @@ export class CoreStore {
           key: string;
           value: string;
         }[]
-      ).map((row) => ({ ...row, value: JSON.parse(row.value) })),
+      )
+        .map((row) => ({ ...row, value: JSON.parse(row.value) }))
+        // Artifact 是可重建的卡片产物：留在库里，但不进备份，避免备份体积膨胀。
+        .filter((row) => (row.value as { kind?: string } | null)?.kind !== 'artifact'),
       tables: Object.fromEntries(
         tables.map((t) => [
           t,

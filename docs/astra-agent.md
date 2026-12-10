@@ -2,6 +2,30 @@
 
 星澪是温柔、具体、克制的学习搭档。全部外观共用人格，对话页随成长装备显示。首页、题目、知识、比赛和报告入口可打开 `/companion`，携带对应上下文；原有 AI 按钮及结构化结果继续保留。
 
+## 主界面：Agent 对话首页
+
+- 应用入口 `/` 是智能对话首页：会话列表、快捷指令、消息流、卡片、提案与输入框同屏。快捷指令直调只读工具，卡片用真实数据渲染，不等待模型。
+- 导航保留「今日训练」入口 `/classic`：未绑定账号、未配置 AI、模型不可达或用户手动切换时，主界面降级为经典训练台，复习、重做记录、备份等确定性功能不受影响。
+- 错题库路由 `/problems`、`/problems/:key` 顶部是 Agent 视角卡片，下方仍是经典页面；Phase 4 会移除经典部分。
+- 比赛复盘 `/contests` 与数据中心 `/insights` 采用同一形态：经典页面在前，页面末尾追加 Agent 视角卡片（比赛复盘卡、数据中心卡），不改变既有布局与首屏位置。
+- 首屏状态由 `GET /agent/status` 判定（`configured`、`hasOwner`、`mode`），该接口在无账号、无密钥时仍然可用。
+
+## 卡片通道（artifact）
+
+Agent 工具产出的结构化结果走 artifact 通道，真实数据不进入模型上下文：
+
+- 协议在 `shared/artifact-domain.ts`：kind、标题、载荷、摘要（≤800 字符）、可选的确定性动作。
+- 工具执行时写入 `agent:<cf>:<ac>` 分区（随账号隔离），并广播 `artifact` 事件；事件只带 id 与摘要，前端用 `GET /agent/artifact?id=…` 取回完整载荷。
+- 单个载荷上限 256 KB，超限降级为摘要提示；每个会话最多保留 50 张卡片，超出丢弃最旧的。
+- 卡片是可重建产物：留在库里，但**不进备份**，恢复后由 Agent 重新取数重建。
+- 复合只读工具（`home_briefing`、`problem_query`、`mastery_radar`、`plan_today`、`knowledge_query`、`evidence_snapshot`、`contest_report`、`training_stats`）一次调用产出一屏数据；模型只拿到摘要，因此不会触发 48KB 工具结果截断。
+- `problem_detail` 与 `monthly_report` 同时是模型工具：模型路径仍拿到完整记录用于解读，另外产出一张卡片供界面渲染；直调路径只产出卡片。
+- 复盘与数据中心的口径全部复用既有纯函数：`contest_report` 用 `contestPerformance`（与计划校准同一份赛时画像）、既有复盘记录与校赛原始记录，`training_stats` 用 `buildInsights` 与 `combinedStatistics`，月报用 `monthlyReport`；卡片不自造指标，也不新增数据层。校赛（XCPC）只搬运原始字段，不复制 `ContestHub` 的派生口径；AtCoder 赛事的分析口径在 AtCoder 服务内，仍只在经典列表出现。
+- 卡片载荷的类型定义在 `shared/agent-tools.ts`：工具按此产出、卡片按此消费，字段改名会在类型检查里直接暴露，而不是在卡片里留一份「看起来对」的接口。
+- `POST /agent/tool` 允许前端直调只读工具（快捷指令与首屏卡片用）；写操作不在白名单，仍走 `propose_change` 提案通道，由用户确认后执行。
+- 卡片上的动作（如「记录一次重做」）由前端直接调用既有接口，不经过模型：AI 不能代替用户填写独立评价。
+- 卡片与经典页面同页共存时，组件层各自使用独立类名：雷达图走 `variant="card"`（`.card-radar`），卡片指标块用 `.agent-stat`，卡片标题不用 heading 角色（区域名由 `aria-label` 提供）；避免与经典页面的既有定位器互相干扰。
+
 ## 运行架构
 
 - `shared/astra-model.ts` 统一人格与 OpenAI 兼容模型适配（自研最小客户端：单轮补全、SSE 流式与 ReAct 循环，不再依赖 LangChain）；复用设置中的地址、密钥和模型。固定任务调用同一适配层，不递归启动智能体。
@@ -55,6 +79,11 @@
 | `/agent/settings`                   | GET / PUT    | 记忆与主动建议开关       |
 | `/agent/suggestion`                 | POST         | 检查主动建议             |
 | `/agent/dismiss`                    | POST         | 忽略建议                 |
+| `/agent/status`                     | GET          | 主界面三态判定（无账号也可用） |
+| `/agent/tool`                       | POST         | 直调只读工具并产出卡片   |
+| `/agent/artifact?id=…`              | GET          | 读取卡片完整载荷         |
+| `/agent/artifacts?sessionId=…`      | GET          | 列出会话保留的卡片       |
+| `/agent/artifact-discard`           | POST         | 丢弃指定卡片             |
 | `/ai/capabilities`                  | POST         | 测试模型工具调用能力     |
 
 不支持工具调用的模型仍可使用原有受控结构化任务，能力测试明确提示不能自由编排工具。模型断网或失败时保留已完成结果，聊天可重试；离线可查看已有会话、记忆和学习数据。

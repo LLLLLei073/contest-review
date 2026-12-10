@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { citationSchema } from './learning-domain.js';
+import { artifactActionSchema, artifactKindSchema } from './artifact-domain.js';
 const id = z.string().min(1).max(100);
 const text = z.string().max(50000);
 export const agentContextSchema = z.discriminatedUnion('kind', [
@@ -47,10 +48,12 @@ export const agentRecordSchema = z.discriminatedUnion('kind', [
     events: z
       .array(
         z.object({
-          type: z.enum(['text', 'tool-start', 'tool-end', 'proposal', 'complete', 'error']),
+          type: z.enum(['text', 'tool-start', 'tool-end', 'proposal', 'complete', 'error', 'artifact']),
           text: text.optional(),
           name: z.string().max(150).optional(),
           id: id.optional(),
+          /** artifact 事件的卡片类型。 */
+          artifactKind: artifactKindSchema.optional(),
         }),
       )
       .max(2000),
@@ -76,6 +79,22 @@ export const agentRecordSchema = z.discriminatedUnion('kind', [
     id,
     content: z.string().trim().min(1).max(2000),
     sourceId: id,
+    createdAt: z.string().datetime(),
+  }),
+  z.object({
+    kind: z.literal('artifact'),
+    id,
+    /** 会话标识；首页级卡片使用 home。 */
+    sessionId: id,
+    /** 产生该卡片的运行；直调工具没有运行。 */
+    runId: id.optional(),
+    artifactKind: artifactKindSchema,
+    version: z.number().int().min(1).max(99),
+    title: z.string().min(1).max(200),
+    subtitle: z.string().max(300).optional(),
+    payload: z.unknown(),
+    summary: z.string().max(2000),
+    actions: z.array(artifactActionSchema).max(8).optional(),
     createdAt: z.string().datetime(),
   }),
   z.object({

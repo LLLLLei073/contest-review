@@ -1,11 +1,12 @@
 import { createApp } from 'vue';
 import { createRouter, createWebHistory, createWebHashHistory } from 'vue-router';
 import App from './App.vue';
-import Dashboard from './pages/Dashboard.vue';
+import AgentHome from './pages/AgentHome.vue';
 import './styles/tokens.css';
 import './styles/layout.css';
 import './styles/growth.css';
 import './styles/astra.css';
+import './styles/chat.css';
 import { initializeAppearance } from './composables/useAppearance';
 initializeAppearance();
 const router = createRouter({
@@ -18,14 +19,16 @@ const router = createRouter({
     return { top: 0 };
   },
   routes: [
-    { path: '/', component: Dashboard },
+    // Agent 对话首页；经典训练台保留在 /classic，作为无 AI 时的降级界面。
+    { path: '/', component: AgentHome },
+    { path: '/classic', component: () => import('./pages/Dashboard.vue') },
     { path: '/battle', component: () => import('./pages/Battle.vue') },
-    { path: '/problems', component: () => import('./pages/Problems.vue') },
-    { path: '/problems/:key', component: () => import('./pages/ProblemDetail.vue') },
-    { path: '/contests', component: () => import('./pages/Contests.vue') },
+    { path: '/problems', component: () => import('./pages/AgentView.vue') },
+    { path: '/problems/:key', component: () => import('./pages/AgentView.vue') },
+    { path: '/contests', component: () => import('./pages/AgentContests.vue') },
     // 模拟赛已并入比赛复盘分区，保留旧路径重定向。
     { path: '/simulation', redirect: { path: '/contests', query: { view: 'simulation' } } },
-    { path: '/insights', component: () => import('./pages/Insights.vue') },
+    { path: '/insights', component: () => import('./pages/AgentInsights.vue') },
     { path: '/statistics', component: () => import('./pages/Statistics.vue') },
     { path: '/knowledge', component: () => import('./pages/Knowledge.vue') },
     { path: '/growth', component: () => import('./pages/Growth.vue') },

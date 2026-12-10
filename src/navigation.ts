@@ -6,12 +6,25 @@ import {
   Radar,
   BookOpen,
   Orbit,
-  Sparkles,
+  MessageCircle,
   Settings2,
 } from 'lucide-vue-next';
 
 export const navigation = [
-  { to: '/', label: '今日训练', icon: LayoutDashboard, group: '训练', caption: '题单、周目标与未来计划' },
+  {
+    to: '/',
+    label: '智能对话',
+    icon: MessageCircle,
+    group: '训练',
+    caption: '星澪按需调度数据、制定计划',
+  },
+  {
+    to: '/classic',
+    label: '今日训练',
+    icon: LayoutDashboard,
+    group: '训练',
+    caption: '题单、周目标与未来计划',
+  },
   { to: '/problems', label: '错题库', icon: Library, group: '训练', caption: '查找题目、记录思路与重做' },
   { to: '/contests', label: '比赛复盘', icon: Flag, group: '训练', caption: '比赛报告、赛后补题与模拟赛' },
   { to: '/battle', label: '连战', icon: Swords, group: '训练', caption: '任意主题一题接一题，自动生成战报' },
@@ -24,7 +37,6 @@ export const navigation = [
   },
   { to: '/knowledge', label: '知识中心', icon: BookOpen, group: '分析', caption: '算法知识、个人经验与图谱' },
   { to: '/growth', label: '成长收藏', icon: Orbit, group: '个人', caption: '学习里程碑与外观收藏' },
-  { to: '/companion', label: '星澪伙伴', icon: Sparkles, group: '个人', caption: '结合学习证据的智能辅导' },
   {
     to: '/settings',
     label: '设置与数据',

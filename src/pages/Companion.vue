@@ -1,49 +1,24 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { Send, Square, Plus, Sparkles, Trash2, ArrowUpRight } from 'lucide-vue-next';
-import { api, settings, dataRevision, notify } from '../api';
-import { knowledgeCards } from '../../shared/knowledge';
-import { useConfirm } from '../composables/useConfirm';
-import { streamAgent } from '../agent';
+import { settings } from '../api';
+import { useAgentChat } from '../agent/useAgentChat';
 import { growth } from '../growth';
+import { knowledgeCards } from '../../shared/knowledge';
 import Companion from '../components/Companion.vue';
 import Markdown from '../components/Markdown.vue';
 import ProposalCard from '../components/agent/ProposalCard.vue';
 import SessionList from '../components/agent/SessionList.vue';
 import MemoryPanel from '../components/agent/MemoryPanel.vue';
 import GuidedReview from '../components/review/GuidedReview.vue';
-import type { AgentContext, AgentRecord, AgentEvent } from '../../shared/agent-domain';
-const { confirmDialog } = useConfirm();
-type Session = Extract<AgentRecord, { kind: 'session' }>;
-type Memory = Extract<AgentRecord, { kind: 'memory' }>;
+import CardHost from '../cards/CardHost.vue';
+import type { AgentContext } from '../../shared/agent-domain';
+
 const route = useRoute();
 const guided = ref(sessionStorage.getItem('contest-review:companion-guided') === '1'),
   guidanceBusy = ref(false);
-const sessions = ref<Session[]>([]),
-  records = ref<AgentRecord[]>([]),
-  memories = ref<Memory[]>([]),
-  selected = ref('');
-const preferences = ref({ memory: true, proactive: false }),
-  input = ref(''),
-  error = ref(''),
-  loading = ref(true),
-  busy = ref(false),
-  draft = ref(''),
-  activity = ref<AgentEvent[]>([]),
-  panel = ref(false);
-const memoryBusy = ref(false);
-const log = ref<HTMLElement>(),
-  composer = ref<HTMLTextAreaElement>();
-let controller: AbortController | undefined;
-let generation = 0;
-const messages = computed(() =>
-  records.value.filter((r): r is Extract<AgentRecord, { kind: 'message' }> => r.kind === 'message'),
-);
-const proposals = computed(() =>
-  records.value.filter((r): r is Extract<AgentRecord, { kind: 'proposal' }> => r.kind === 'proposal'),
-);
-const current = computed(() => sessions.value.find((s) => s.id === selected.value));
+
 function context(): AgentContext {
   if (typeof route.query.problemKey === 'string')
     return { kind: 'problem', problemKey: route.query.problemKey };
@@ -67,67 +42,39 @@ function context(): AgentContext {
     };
   return { kind: 'general' };
 }
-async function loadHistory() {
-  if (!selected.value) {
-    records.value = [];
-    return;
-  }
-  const id = selected.value;
-  const value = await api<AgentRecord[]>('/agent/history?sessionId=' + encodeURIComponent(id));
-  if (id === selected.value) records.value = value;
-}
-async function load() {
-  const g = ++generation;
-  loading.value = true;
-  error.value = '';
-  try {
-    const [list, memory, prefs] = await Promise.all([
-      api<Session[]>('/agent/sessions'),
-      api<Memory[]>('/agent/memories'),
-      api<{ memory: boolean; proactive: boolean }>('/agent/settings'),
-    ]);
-    if (g !== generation) return;
-    sessions.value = list;
-    memories.value = memory;
-    preferences.value = prefs;
-    if (!list.some((s) => s.id === selected.value)) selected.value = list.at(-1)?.id ?? '';
-    if (typeof route.query.sessionId === 'string') {
-      const rows =
-        await api<import('../../shared/training-continuation').TrainingContinuation[]>(
-          '/training/continuations',
-        );
-      if (g !== generation) return;
-      if (
-        !rows.some(
-          (r) =>
-            r.kind === 'workflow' &&
-            r.id === route.query.workflowId &&
-            new URL(r.href, 'https://local.invalid').searchParams.get('sessionId') === route.query.sessionId,
-        ) ||
-        !list.some((s) => s.id === route.query.sessionId)
-      ) {
-        guided.value = false;
-        selected.value = '';
-        error.value = '续接流程已完成或失效，请返回今日训练刷新。';
-        return;
-      }
-      selected.value = route.query.sessionId;
-      guided.value = true;
-      await loadHistory();
-      return;
-    }
-    const ctx = context();
-    if (ctx.kind !== 'general' && !list.some((s) => JSON.stringify(s.context) === JSON.stringify(ctx)))
-      await create();
-    else if (ctx.kind !== 'general')
-      selected.value = list.find((s) => JSON.stringify(s.context) === JSON.stringify(ctx))!.id;
-    await loadHistory();
-  } catch (e) {
-    if (g === generation) error.value = (e as Error).message;
-  } finally {
-    if (g === generation) loading.value = false;
-  }
-}
+
+const chat = useAgentChat({ context });
+const {
+  sessions,
+  memories,
+  selected,
+  preferences,
+  input,
+  error,
+  loading,
+  busy,
+  draft,
+  activity,
+  panel,
+  memoryBusy,
+  messages,
+  proposals,
+  timeline,
+  current,
+  load,
+  create,
+  choose,
+  send,
+  stop,
+  stopRun,
+  retry,
+  decide,
+  savePreferences,
+  saveMemory,
+  removeMemory,
+  removeSession,
+} = chat;
+
 function toggleGuided() {
   guided.value = !guided.value;
   try {
@@ -136,155 +83,17 @@ function toggleGuided() {
     /* 隐私模式等场景下不可写；仅影响刷新后恢复 */
   }
 }
-async function create() {
-  if (busy.value || guidanceBusy.value) return;
-  error.value = '';
-  try {
-    const s = await api<Session>('/agent/sessions', { context: context() });
-    sessions.value.push(s);
-    selected.value = s.id;
-    records.value = [];
-    draft.value = '';
-    activity.value = [];
-    await nextTick();
-    composer.value?.focus();
-  } catch (e) {
-    error.value = (e as Error).message;
-  }
-}
-async function choose(id: string) {
-  if (busy.value || guidanceBusy.value) return;
-  selected.value = id;
-  draft.value = '';
-  activity.value = [];
-  error.value = '';
-  try {
-    await loadHistory();
-  } catch (e) {
-    error.value = (e as Error).message;
-  }
-}
-async function send() {
-  if (busy.value || !input.value.trim()) return;
-  if (!selected.value) await create();
-  if (!selected.value) return;
-  const text = input.value.trim();
-  input.value = '';
-  error.value = '';
-  busy.value = true;
-  draft.value = '';
-  activity.value = [];
-  controller = new AbortController();
-  const g = generation;
-  records.value.push({
-    kind: 'message',
-    id: crypto.randomUUID(),
-    sessionId: selected.value,
-    role: 'user',
-    content: text,
-    citations: [],
-    createdAt: new Date().toISOString(),
-  });
-  try {
-    await streamAgent(
-      { sessionId: selected.value, requestId: crypto.randomUUID(), message: text },
-      (e) => {
-        if (g !== generation) return;
-        if (e.type === 'text') draft.value += e.text ?? '';
-        else if (e.type === 'error') error.value = e.text ?? '生成失败';
-        else activity.value.push(e);
-        void nextTick().then(() => {
-          if (log.value && log.value.scrollHeight - log.value.scrollTop - log.value.clientHeight < 240)
-            log.value.scrollTop = log.value.scrollHeight;
-        });
-      },
-      controller.signal,
-    );
-  } catch (e) {
-    if (g === generation && !controller.signal.aborted) error.value = (e as Error).message;
-  } finally {
-    if (g === generation) {
-      busy.value = false;
-      await loadHistory().catch(() => {});
-      draft.value = '';
-      memories.value = await api<Memory[]>('/agent/memories').catch(() => memories.value);
-      dataRevision.value++;
-    }
-  }
-}
-async function stop() {
-  controller?.abort();
-  try {
-    await api('/agent/cancel', { sessionId: selected.value });
-  } catch (e) {
-    error.value = (e as Error).message;
-  }
-}
-function retry() {
-  const last = messages.value.findLast((m) => m.role === 'user');
-  if (last) {
-    input.value = last.content;
-    void send();
-  }
-}
-async function decide(id: string, approve: boolean) {
-  error.value = '';
-  try {
-    await api('/agent/decision', { id, approve });
-    dataRevision.value++;
-    await loadHistory();
-  } catch (e) {
-    error.value = (e as Error).message;
-    await loadHistory().catch(() => {});
-  }
-}
-async function savePreferences() {
-  try {
-    await api('/agent/settings', preferences.value, 'PUT');
-  } catch (e) {
-    error.value = (e as Error).message;
-  }
-}
-async function saveMemory(m: Memory) {
-  memoryBusy.value = true;
-  try {
-    await api('/agent/memory', { id: m.id, content: m.content }, 'PUT');
-    notify('星澪记忆已保存');
-  } catch (e) {
-    error.value = (e as Error).message;
-  } finally {
-    memoryBusy.value = false;
-  }
-}
-async function removeMemory(id: string) {
-  try {
-    await api('/agent/memory', { id }, 'DELETE');
-    memories.value = memories.value.filter((m) => m.id !== id);
-  } catch (e) {
-    error.value = (e as Error).message;
-  }
-}
-async function removeSession() {
-  if (busy.value || guidanceBusy.value || !selected.value) return;
-  if (!(await confirmDialog('删除此会话及其消息？已保存的学习记录和长期记忆会保留。'))) return;
-  try {
-    await api('/agent/session', { id: selected.value }, 'DELETE');
-    selected.value = '';
-    await load();
-  } catch (e) {
-    error.value = (e as Error).message;
-  }
-}
+watch(
+  () => route.query.sessionId,
+  (id) => {
+    // 续接链接（?sessionId=…&workflowId=…）直接进入引导复盘。
+    if (typeof id === 'string') guided.value = true;
+  },
+  { immediate: true },
+);
 watch(
   () => [settings.value.activeHandle, settings.value.activeAtcoder, settings.value.xcpcPlayer?.key],
   () => {
-    generation++;
-    controller?.abort();
-    busy.value = false;
-    records.value = [];
-    sessions.value = [];
-    memories.value = [];
-    selected.value = '';
     void load();
   },
 );
@@ -293,9 +102,8 @@ watch(
   () => {
     if (!busy.value) void load();
     // 其他页面的「提问」链接（?ask=）把预填文本带过来，不自动发送。
-    if (typeof route.query.ask === 'string' && route.query.ask.trim()) {
+    if (typeof route.query.ask === 'string' && route.query.ask.trim())
       input.value = route.query.ask.slice(0, 2000);
-    }
   },
 );
 onMounted(() => {
@@ -303,11 +111,7 @@ onMounted(() => {
   if (typeof route.query.ask === 'string' && route.query.ask.trim())
     input.value = route.query.ask.slice(0, 2000);
 });
-onBeforeUnmount(() => {
-  generation++;
-  controller?.abort();
-  if (busy.value && selected.value) void api('/agent/cancel', { sessionId: selected.value }).catch(() => {});
-});
+onBeforeUnmount(() => stopRun());
 </script>
 <template>
   <div class="page-heading">
@@ -376,10 +180,10 @@ onBeforeUnmount(() => {
         :session-id="current.id"
         @skip="guided = false"
         @busy="guidanceBusy = $event"
-        @updated="loadHistory"
+        @updated="load"
       />
       <template v-if="!guided">
-        <div ref="log" class="astra-log" tabindex="0" aria-label="对话消息">
+        <div class="astra-log" tabindex="0" aria-label="对话消息">
           <div v-if="!messages.length && !busy" class="astra-welcome">
             <span class="terminal-tag">READY WHEN YOU ARE</span>
             <h2>未知，也可以成为起点。</h2>
@@ -392,18 +196,21 @@ onBeforeUnmount(() => {
               </button>
             </div>
           </div>
-          <article v-for="m in messages" :key="m.id" class="astra-message" :class="m.role">
-            <span class="terminal-tag">{{ m.role === 'user' ? '你' : '星澪 / ASTRA' }}</span
-            ><Markdown :text="m.content" />
-            <details v-if="m.citations.length">
-              <summary>本轮检索依据</summary>
-              <div v-for="c in m.citations" :key="c.id">
-                <RouterLink v-if="c.url.startsWith('/')" :to="c.url">{{ c.title }}</RouterLink
-                ><a v-else :href="c.url" target="_blank" rel="noopener noreferrer">{{ c.title }}</a>
-                <p class="subtle small">{{ c.excerpt }}</p>
-              </div>
-            </details>
-          </article>
+          <template v-for="item in timeline" :key="item.record.id">
+            <article v-if="item.kind === 'message'" class="astra-message" :class="item.record.role">
+              <span class="terminal-tag">{{ item.record.role === 'user' ? '你' : '星澪 / ASTRA' }}</span>
+              <Markdown :text="item.record.content" />
+              <details v-if="item.record.citations.length">
+                <summary>本轮检索依据</summary>
+                <div v-for="c in item.record.citations" :key="c.id">
+                  <RouterLink v-if="c.url.startsWith('/')" :to="c.url">{{ c.title }}</RouterLink>
+                  <a v-else :href="c.url" target="_blank" rel="noopener noreferrer">{{ c.title }}</a>
+                  <p class="subtle small">{{ c.excerpt }}</p>
+                </div>
+              </details>
+            </article>
+            <CardHost v-else :artifact="item.record" />
+          </template>
           <article v-if="draft" class="astra-message assistant">
             <span class="terminal-tag">星澪 / ASTRA</span><Markdown :text="draft" />
           </article>
@@ -424,7 +231,6 @@ onBeforeUnmount(() => {
           <label class="sr-only" for="astra-input">发送给星澪的消息</label
           ><textarea
             id="astra-input"
-            ref="composer"
             v-model="input"
             rows="3"
             maxlength="10000"
@@ -436,7 +242,9 @@ onBeforeUnmount(() => {
             <span class="subtle small">Ctrl / ⌘ + Enter 发送 · 解题帮助会计入提示记录</span
             ><button v-if="busy" type="button" class="button" @click="stop">
               <Square :size="14" /> 停止生成</button
-            ><button v-else class="button primary" :disabled="!input.trim()"><Send :size="15" /> 发送</button>
+            ><button v-else type="submit" class="button primary" :disabled="!input.trim()">
+              <Send :size="15" /> 发送
+            </button>
           </div>
         </form>
       </template>

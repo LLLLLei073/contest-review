@@ -17,8 +17,13 @@ const props = withDefaults(
     labels?: boolean;
     ariaLabel?: string;
     tooltip?: (axisIndex: number) => string;
+    /**
+     * 卡片内使用的雷达用独立类名：经典页面的 `.mastery-radar` / `.radar-value`
+     * 是既有断言的定位器，同页出现两张图会造成命中歧义。
+     */
+    variant?: 'page' | 'card';
   }>(),
-  { max: 100, labels: false, ariaLabel: '雷达图', tooltip: undefined },
+  { max: 100, labels: false, ariaLabel: '雷达图', tooltip: undefined, variant: 'page' },
 );
 
 const palette = ['#3f6ff0', '#f59e0b', '#ef5b5b', '#12a594'];
@@ -74,7 +79,7 @@ const labelPosition = (axis: number) => {
 <template>
   <div class="radar-chart">
     <svg
-      class="mastery-radar"
+      :class="props.variant === 'card' ? 'card-radar' : 'mastery-radar'"
       viewBox="0 0 320 320"
       role="img"
       :aria-label="ariaLabel"
@@ -93,7 +98,7 @@ const labelPosition = (axis: number) => {
       <template v-for="(s, index) in visible" :key="s.name">
         <polygon
           :points="shapeOf(index)"
-          :class="{ 'radar-value': index === 0 }"
+          :class="index === 0 ? (props.variant === 'card' ? 'card-radar-value' : 'radar-value') : ''"
           :style="{ fill: colorOf(index, s), stroke: colorOf(index, s) }"
           fill-opacity="0.14"
           stroke-width="2"

@@ -1,8 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { acceptConfirm } from './helpers/confirm';
+import { forceClassicHome } from './helpers/classic';
 import { readFileSync } from 'node:fs';
 import { mockCodeforces } from '../browser-fixture';
 test.beforeEach(async ({ page }, testInfo) => {
+  await forceClassicHome(page);
   if (testInfo.project.name === 'pages') await mockCodeforces(page);
 });
 test('complete local workflow with fixed Codeforces fixtures', async ({ page }, testInfo) => {

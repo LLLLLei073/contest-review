@@ -1,6 +1,7 @@
 import { test, type Page } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { acceptConfirm } from './helpers/confirm';
+import { forceClassicHome } from './helpers/classic';
 import { Store } from '../../server/store';
 import { ProgramService } from '../../shared/program-service';
 import { programNamespace } from '../../shared/program-domain';
@@ -75,6 +76,7 @@ function preset(handle: string, pastDays: number, acRatio: number, status: 'acti
 }
 
 test('visual: wizard, preview, active+hint, completed report, mobile', async ({ page }, info) => {
+  await forceClassicHome(page);
   const out = (name: string) => info.outputPath(name);
   const write = (handle: string, data: unknown) => {
     const file = info.outputPath(handle + '.json');

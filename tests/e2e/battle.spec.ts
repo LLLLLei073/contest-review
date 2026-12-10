@@ -1,8 +1,13 @@
 import { test, expect, type Page } from '@playwright/test';
 import { acceptConfirm } from './helpers/confirm';
+import { forceClassicHome } from './helpers/classic';
 import { Store } from '../../server/store';
 import { BattleService } from '../../shared/battle-service';
 import { mockCodeforces } from '../browser-fixture';
+
+test.beforeEach(async ({ page }) => {
+  await forceClassicHome(page);
+});
 
 async function restore(page: Page, backup: unknown, pages: boolean) {
   await page.goto(pages ? './#/settings?view=backup' : '/settings?view=backup');

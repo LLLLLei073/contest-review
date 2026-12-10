@@ -1,8 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
 import { acceptConfirm, dismissConfirm } from './helpers/confirm';
+import { forceClassicHome } from './helpers/classic';
 import { Store } from '../../server/store';
 
 const url = (pages: boolean, path: string) => (pages ? './#' + path : path);
+test.beforeEach(async ({ page }) => {
+  await forceClassicHome(page);
+});
 async function prepare(page: Page, pages: boolean) {
   const store = new Store(':memory:');
   store.activate('experience_tester');

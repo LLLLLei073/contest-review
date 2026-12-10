@@ -1,6 +1,11 @@
 import { test } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { Store } from '../../server/store';
+import { forceClassicHome } from './helpers/classic';
+
+test.beforeEach(async ({ page }) => {
+  await forceClassicHome(page);
+});
 
 // 临时视觉排查：宽屏遍历主要页面截图，检查文字贴 panel 边的布局。
 const store = new Store(':memory:');

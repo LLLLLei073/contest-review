@@ -18,7 +18,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 import { attemptSchema, reviewSchema } from '../shared/domain.js';
-import { Store, contestReviewSchema, localDay } from './store.js';
+import { Store, contestReviewSchema } from './store.js';
 import { CodeforcesClient, SyncService, type CFClient } from './sync.js';
 import { AnalysisService } from '../shared/analysis-service.js';
 import { ContestHub } from '../shared/contest-hub.js';
@@ -56,6 +56,7 @@ import {
   type LuoguClientLike,
 } from '../shared/luogu.js';
 import { buildInsights } from '../shared/insights.js';
+import { queryProblems } from '../shared/problem-query.js';
 import {
   ACM_CONFIG_NAMESPACE,
   ACM_CONFIG_KEY,
@@ -612,29 +613,19 @@ export async function buildApp(
       })
       .parse(req.query);
     let rows = store.combinedProblems();
-    rows = rows.filter(
-      (p) =>
-        (q.ignored === 'yes' ? p.review.ignored : !p.review.ignored) &&
-        (q.source === 'all' || (p.source ?? 'cf') === q.source) &&
-        (!q.q || `${p.name} ${p.contestId ?? ''}${p.index}`.toLowerCase().includes(q.q.toLowerCase())) &&
-        (!q.tag || (p.source === 'atcoder' ? p.review.categories : p.tags).includes(q.tag)) &&
-        (!q.reason || p.review.reasons.includes(q.reason)) &&
-        (!q.status || p.review.status === q.status) &&
-        (!q.solved || p.solved === (q.solved === 'yes')) &&
-        (q.min === undefined || (p.rating !== null && p.rating >= q.min)) &&
-        (q.max === undefined || (p.rating !== null && p.rating <= q.max)) &&
-        (!q.contestId || p.contestId === q.contestId) &&
-        (!q.due ||
-          (p.review.status === 'reviewing' &&
-            !!p.review.nextReview &&
-            localDay(new Date(p.review.nextReview)) <= localDay(new Date()))),
-    );
-    rows.sort(
-      (a, b) =>
-        (a.review.nextReview || '9999').localeCompare(b.review.nextReview || '9999') ||
-        b.failures - a.failures ||
-        a.key.localeCompare(b.key),
-    );
+    rows = queryProblems(rows, {
+      q: q.q,
+      source: q.source,
+      tag: q.tag,
+      reason: q.reason,
+      status: q.status,
+      solved: q.solved,
+      ignored: q.ignored,
+      min: q.min,
+      max: q.max,
+      contestId: q.contestId,
+      due: q.due,
+    });
     return { items: rows.slice((q.page - 1) * q.size, q.page * q.size), total: rows.length, page: q.page };
   });
   app.get('/api/tags', async () => {
