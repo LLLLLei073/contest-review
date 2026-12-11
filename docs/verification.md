@@ -299,3 +299,29 @@ C4 留下的缺口：守卫只覆盖落盘阶段，不覆盖「内存态已改�
 `shared/agent-service.ts:1371-1379`：`configured` ＝ 库里存在 `ai`/`config`；`hasOwner` ＝ 已绑定 Codeforces 或 AtCoder 用户名；两者同时成立 `mode` 才为 `agent`。文档依据 `docs/astra-agent.md:8,11` 与 `docs/plans/2026-12-10-agent-first-home.md:18`。
 
 因此首页显示经典训练台是既有自动降级，与本次升级无关；升级计划不改产品行为。注：`.design/tools/capture.mjs:78` 在 `addInitScript` 里强制写 `contest-review:home-mode=agent`，所以方向样例里的首页是强制对话模式拍的，不代表本机默认画面。
+
+## 2026-12-11 智能体运行时 400：流式请求漏发 model
+
+**症状**：设置 → AI 助手「测试工具调用能力」报「工具调用可用」，但首页发消息立即报错「模型拒绝工具调用，请在设置中测试能力」。
+
+**根因（实测定位，非推测）**：两条路径的请求体不同。
+
+- 能力探测走 `chatOnce`（非流式），请求体带 `model`（`shared/astra-model.ts:105`）。
+- 智能体运行时在生产环境走 `streamChat`（流式），请求体漏了 `model`（`shared/astra-model.ts:135`）；浏览器端 `src/browser/api.ts:101` 构造 `AgentService` 时不注入 fetch，必然走这条路径。
+
+没有 `model` 的 OpenAI 兼容请求会被直接拒绝（HTTP 400），而界面把 400 一律翻译成「模型拒绝工具调用」，于是与探测结果矛盾。
+
+引入于 `52cf4a8`（移除 LangChain 改手写客户端）：旧 `ChatOpenAI` 总会带 `model`。既有单测全部注入 `fetch` 走非流式路径，流式路径无覆盖。
+
+**修复**：
+
+- `shared/astra-model.ts:135` 流式请求体补 `model: config.model`。
+- `shared/astra-model.ts:278` 不再显式发送 `tool_choice: "auto"`：带 tools 时本就是默认值，而 MiniMax 的请求校验比 OpenAI 严，会把显式的 `"auto"` 判为非法设置；对其它服务是无操作。
+- `shared/agent-service.ts:1318` 400 时保留服务商原始报错，不再吞成固定文案。
+
+**验证**：
+
+- 新增 `tests/astra-model.test.ts` 两条测试，修复前均为红（流式请求体 `model` 为 `undefined`、400 报错文本被吞），修复后转绿。
+- 全量单测 285 项：284 通过 / 1 跳过 / 0 失败；`npm run check`（vue-tsc）通过。
+
+**未验证**：未对真实 MiniMax 接口发请求（无密钥）。`tool_choice` 一项依据第三方接入文档；若仍有 400，界面现在会显示服务商原文（如 `invalid chat setting (2013)`），可据此继续定位。

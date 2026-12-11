@@ -132,7 +132,7 @@ async function* streamChat(
     response = await fetch(endpoint(config), {
       method: 'POST',
       headers: requestHeaders(config),
-      body: JSON.stringify({ temperature: 0.2, ...body, stream: true }),
+      body: JSON.stringify({ temperature: 0.2, model: config.model, ...body, stream: true }),
       signal: signal ?? AbortSignal.timeout(120000),
     });
   } catch (error) {
@@ -275,7 +275,7 @@ export async function* runReAct(
       type: 'function',
       function: { name: t.name, description: t.description, parameters: t.parameters },
     }));
-    body.tool_choice = 'auto';
+    // 不显式发送 tool_choice：带 tools 时「auto」本就是默认值，而 MiniMax 会把显式的 "auto" 判为非法设置。
   }
   const drain = () => {
     const items = opts.takeEvents?.() ?? [];

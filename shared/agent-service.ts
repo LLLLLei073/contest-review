@@ -1315,7 +1315,7 @@ export class AgentService {
       const e = error as Error & { status?: number };
       const message = (
           e.status === 400
-            ? '模型拒绝工具调用，请在设置中测试能力；原有结构化任务仍可使用'
+            ? `AI 服务拒绝了这次请求：${e.message}；原有结构化任务仍可使用`
             : e.status === 401 || e.status === 403
               ? 'API 密钥无效或已过期'
               : e.status === 429
