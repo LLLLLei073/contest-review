@@ -143,7 +143,6 @@ function goTo(id: string) {
 }
 @media (max-width: 650px) {
   .editor-actions {
-    bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom));
     flex-wrap: wrap;
   }
 }

@@ -75,22 +75,23 @@ onUnmounted(() => {
 /* ---- 底部三段导航：Sig / 开练 / 我的 ---- */
 const tabRoutes = navigation.map((item) => item.to);
 const showTabBar = () => tabRoutes.includes(route.path);
-const tabBar = ref<HTMLElement | null>(null);
+const tabGroup = ref<HTMLElement | null>(null);
 const tabVisible = ref(false);
 // 指示条只需要两维（x 与宽度）；维度不可变，弹簧实例因此全生命周期保持一致。
 const tabSpring = useSpringValues([0, 0]);
+let tabObserver: ResizeObserver | undefined;
 
 function isTabActive(to: string) {
   return to === '/' ? route.path === '/' : route.path === to;
 }
 function measureTab(immediate = false) {
-  const nav = tabBar.value;
-  const active = nav?.querySelector<HTMLElement>('a.active');
-  if (!nav || !active) {
+  const group = tabGroup.value;
+  const active = group?.querySelector<HTMLElement>('a.active');
+  if (!group || !active) {
     tabVisible.value = false;
     return;
   }
-  const parent = nav.getBoundingClientRect();
+  const parent = group.getBoundingClientRect();
   const rect = active.getBoundingClientRect();
   tabSpring.setTarget(
     [rect.left - parent.left, rect.width],
@@ -98,6 +99,15 @@ function measureTab(immediate = false) {
   );
   tabVisible.value = true;
 }
+// 视口尺寸变化会改变激活项的位置与宽度：指示条必须跟着重算，否则会停在旧坐标。
+watch(tabGroup, (group) => {
+  tabObserver?.disconnect();
+  tabObserver = undefined;
+  if (!group) return;
+  tabObserver = new ResizeObserver(() => measureTab(true));
+  tabObserver.observe(group);
+});
+onUnmounted(() => tabObserver?.disconnect());
 watch(
   () => route.path,
   () => {
@@ -192,37 +202,44 @@ function goBack() {
             (settings.xcpcPlayer?.key || '')
           "
         />
-        <nav v-if="showTabBar()" ref="tabBar" class="tab-bar" aria-label="底部导航">
-          <span
-            v-if="tabVisible"
-            class="tab-indicator"
-            aria-hidden="true"
-            :style="{
-              transform: `translate3d(${tabSpring.values.value[0]}px, 0, 0)`,
-              width: `${tabSpring.values.value[1]}px`,
-            }"
-          ></span>
-          <RouterLink
-            v-for="item in navigation"
-            :key="item.to"
-            :to="item.to"
-            class="tab-item"
-            :class="{ active: isTabActive(item.to) }"
-          >
-            <svg
-              class="tab-icon"
-              :viewBox="MARK_VIEWBOX"
-              fill="none"
-              :stroke-width="MARK_STROKE"
-              stroke="currentColor"
-              stroke-linecap="round"
-              stroke-linejoin="round"
+        <nav v-if="showTabBar()" class="tab-bar" aria-label="底部导航">
+          <div ref="tabGroup" class="tab-bar__group">
+            <span
+              v-if="tabVisible"
+              class="tab-indicator"
               aria-hidden="true"
+              :style="{
+                transform: `translate3d(${tabSpring.values.value[0]}px, 0, 0)`,
+                width: `${tabSpring.values.value[1]}px`,
+              }"
+            ></span>
+            <RouterLink
+              v-for="item in navigation"
+              :key="item.to"
+              :to="item.to"
+              class="tab-item"
+              :class="{ active: isTabActive(item.to) }"
             >
-              <path v-for="(d, index) in navMarks[item.icon as 'sig' | 'battle' | 'me']" :key="index" :d="d" pathLength="1" />
-            </svg>
-            <span>{{ item.label }}</span>
-          </RouterLink>
+              <svg
+                class="tab-icon"
+                :viewBox="MARK_VIEWBOX"
+                fill="none"
+                :stroke-width="MARK_STROKE"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  v-for="(d, index) in navMarks[item.icon as 'sig' | 'battle' | 'me']"
+                  :key="index"
+                  :d="d"
+                  pathLength="1"
+                />
+              </svg>
+              <span>{{ item.label }}</span>
+            </RouterLink>
+          </div>
         </nav>
       </main>
     </div>
@@ -241,21 +258,28 @@ function goBack() {
   </div>
 </template>
 <style>
-/* 底部三段导航：纯文字 + 线条图标，选中态用绿色与顶部指示条。 */
+/* 底部三段导航：通栏贴底，顶部一条发丝线分隔内容与导航。 */
 .tab-bar {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
   z-index: 20;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-2);
-  margin: 0 auto;
-  padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
-  width: min(560px, 100%);
+  height: calc(var(--tab-bar-height) + var(--tab-bar-safe));
   border-top: 1px solid var(--line);
   background: var(--paper);
+}
+/* 三项在导航条内居中成组：窄屏铺满整宽，宽屏收成一段不散开的入口。 */
+.tab-bar__group {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--space-2);
+  width: min(560px, 100%);
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 var(--space-3);
 }
 .tab-indicator {
   position: absolute;

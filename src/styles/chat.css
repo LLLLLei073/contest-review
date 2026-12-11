@@ -125,25 +125,48 @@
   }
 }
 
-/* 底部三段导航固定在视口底部：内容区留出空间，最后一张卡不会被压住。 */
+/* 底部三段导航固定在视口底部：内容区留出等高的空间，最后一张卡不会被压住。 */
 .app-shell:has(.tab-bar) .workspace {
-  padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: var(--tab-bar-space);
 }
 .app-shell:has(.tab-bar) .workspace main {
-  padding-bottom: 32px;
+  padding-bottom: 0;
 }
-/* 首页：对话区占满视口，输入栏贴在导航上方，首屏只留标题、话术与输入栏。 */
-.app-shell:has(.tab-bar) .astra-layout {
-  min-height: calc(100dvh - 200px);
-  align-items: stretch;
+/* 首页是整屏应用壳：消息列表自己滚动，输入栏常驻在导航条正上方。 */
+.app-shell:has(.tab-bar):has(.astra-layout) {
+  height: 100dvh;
+  min-height: 100dvh;
+  overflow: hidden;
 }
-.app-shell:has(.tab-bar) .astra-dialog {
+.app-shell:has(.tab-bar):has(.astra-layout) .workspace {
+  height: 100%;
+  min-height: 0;
+  padding-bottom: calc(var(--tab-bar-height) + var(--tab-bar-safe));
+}
+.app-shell:has(.tab-bar):has(.astra-layout) .workspace main {
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
-.app-shell:has(.tab-bar) .astra-log {
+.app-shell:has(.tab-bar):has(.astra-layout) .astra-layout {
   flex: 1;
+  min-height: 0;
+  align-items: stretch;
+  grid-template-rows: minmax(0, 1fr);
+}
+.app-shell:has(.tab-bar):has(.astra-layout) .astra-dialog {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.app-shell:has(.tab-bar):has(.astra-layout) .astra-dialog > * {
+  flex: none;
+}
+.app-shell:has(.tab-bar):has(.astra-layout) .astra-log {
+  flex: 1 1 auto;
   height: auto;
   min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }

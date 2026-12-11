@@ -553,7 +553,7 @@ svg {
 .alert.success {
   background: var(--surface-raised);
 }
-/* 通知堆叠容器：右下角纵向排列，避开左侧主导航；空容器不拦截页面点击。 */
+/* 通知堆叠容器：右下角纵向排列；有底部导航时整体上移，避免压住导航条。 */
 .toast-stack {
   position: fixed;
   bottom: 25px;
@@ -578,11 +578,9 @@ svg {
   max-width: 90vw;
   font-size: var(--text-sm);
 }
-/* ≤950px 时主导航变为底部条，通知抬到其上方，不再遮挡页签点击。 */
-@media (max-width: 950px) {
-  .toast-stack {
-    bottom: calc(25px + var(--mobile-nav-height) + env(safe-area-inset-bottom));
-  }
+/* 有底部三段导航时，通知整体上移到导航条之上，不再悬空。 */
+.app-shell:has(.tab-bar) .toast-stack {
+  bottom: calc(var(--tab-bar-space) + var(--space-3));
 }
 .toast button {
   color: var(--ink);
@@ -3326,23 +3324,11 @@ details[open] > :not(summary) {
   }
 }
 @media (max-width: 650px) {
-  .workspace {
-    padding-bottom: calc(var(--mobile-nav-height) + 8px + env(safe-area-inset-bottom));
-  }
   .workspace main {
     padding: 12px var(--space-3) 18px;
   }
   .profile-chip > span:not(.avatar) {
     display: none;
-  }
-  /* 成长浮层在手机上宽 358px 且贴底 26px，会盖住两行标签栏的上半部分：
-     改为横贯内容区、悬浮在标签栏上方。 */
-  .growth-reward {
-    left: 14px;
-    right: 14px;
-    bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom) + 12px);
-    width: auto;
-    padding: 16px;
   }
   .page-head {
     margin-bottom: var(--space-3);
@@ -3850,7 +3836,8 @@ h2[tabindex='-1']:focus {
   .monthly-report button,
   .monthly-report .button-row,
   .toast,
-  .growth-reward {
+  .tab-bar,
+  .view-header {
     display: none !important;
   }
   .workspace,

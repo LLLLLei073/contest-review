@@ -6,7 +6,12 @@
   font-size: 14px;
   color: var(--ink);
   background: var(--canvas);
-  --mobile-nav-height: 104px;
+  /* 底部三段导航：本体高度（含顶边线）+ 贴底安全区 + 与内容的呼吸间距。
+     旧的 --mobile-nav-height 属于已拆除的底部导航，此处不再保留，
+     避免偏移量与实际导航条脱节。 */
+  --tab-bar-height: 63px;
+  --tab-bar-safe: env(safe-area-inset-bottom, 0px);
+  --tab-bar-space: calc(var(--tab-bar-height) + var(--tab-bar-safe) + 12px);
   --canvas: #f3f5f7;
   --paper: #ffffff;
   --surface-raised: #edf1f5;

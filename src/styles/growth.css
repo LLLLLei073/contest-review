@@ -450,58 +450,6 @@
   padding: 16px 25px;
   font-size: 12px;
 }
-.growth-reward {
-  pointer-events: none;
-  position: fixed;
-  z-index: 35;
-  bottom: 26px;
-  right: 26px;
-  width: min(365px, calc(100% - 32px));
-  padding: 20px;
-  background: var(--paper);
-  border: 1px solid var(--reward);
-  border-radius: 4px 14px 4px 4px;
-  box-shadow: 0 14px 45px var(--shadow-color);
-}
-.growth-reward__header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--reward);
-  font-size: 12px;
-}
-.growth-reward__header button {
-  pointer-events: auto;
-  margin-left: auto;
-}
-.growth-reward > strong {
-  display: block;
-  font:
-    30px 'Bahnschrift',
-    'Consolas',
-    monospace;
-  color: var(--reward);
-  margin-top: 10px;
-}
-.growth-reward > strong small {
-  font-size: 10px;
-}
-.growth-reward p {
-  font-size: 11px;
-  color: var(--ink);
-  margin-block: 9px var(--space-3);
-}
-.growth-reward > a {
-  pointer-events: auto;
-  color: var(--highlight);
-  font-size: 11px;
-  display: inline-flex;
-  gap: 8px;
-  align-items: center;
-}
-.growth-reward ~ .toast {
-  bottom: 255px;
-}
 @media (min-width: 1101px) {
   .training-navigation {
     display: flex;
@@ -753,13 +701,6 @@
   }
   .growth-event-list a {
     font-size: 12px;
-  }
-  .growth-reward {
-    right: 16px;
-    bottom: calc(132px + env(safe-area-inset-bottom));
-  }
-  .growth-reward ~ .toast {
-    bottom: calc(374px + env(safe-area-inset-bottom));
   }
 }
 @media (prefers-reduced-motion: reduce) {
