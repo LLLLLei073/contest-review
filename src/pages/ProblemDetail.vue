@@ -324,16 +324,8 @@ onBeforeRouteUpdate((to) => {
   <template v-if="data"
     ><div class="page-head detail-head">
       <div>
-        <div class="eyebrow">
-          {{ data.problem.source === 'atcoder' ? 'ATCODER' : 'CODEFORCES' }} /
-          {{
-            data.problem.source === 'atcoder'
-              ? data.problem.index
-              : `${data.problem.contestId}${data.problem.index}`
-          }}
-        </div>
         <h1>{{ data.problem.name }}</h1>
-        <RouterLink class="astra-context-link" :to="{ path: '/companion', query: { problemKey: key } }"
+        <RouterLink class="astra-context-link" :to="{ path: '/', query: { problemKey: key } }"
           >与星澪一起梳理这道题</RouterLink
         >
         <div class="detail-meta">
@@ -376,7 +368,7 @@ onBeforeRouteUpdate((to) => {
           </button>
         </div>
         <div>
-          <RouterLink class="small-button guided-entry" :to="{ path: '/companion', query: { problemKey: key } }"
+          <RouterLink class="small-button guided-entry" :to="{ path: '/', query: { problemKey: key } }"
             >引导复盘：到星澪伙伴开启 →</RouterLink
           >
           <EvidenceTimeline v-if="tab === 'evidence'" :events="evidence" />

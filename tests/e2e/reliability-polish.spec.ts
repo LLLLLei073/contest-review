@@ -62,14 +62,14 @@ test('backup comparison, shared platform health and read-only continuation survi
   await expect(page.getByRole('table', { name: '恢复前后数量对比' })).toContainText('引导复盘');
   await page.getByRole('button', { name: '恢复此备份' }).click();
   await acceptConfirm(page);
+  // 等恢复真正提交完成：账号名恢复前后相同，紧随的深链跳转若读到旧数据就拿不到会话。
+  await expect(page.getByText(/恢复成功|备份恢复完成/).first()).toBeVisible();
   await expect(page.locator('.profile-chip')).toContainText('polish_test');
   await page.goto(target('/'));
   await expect(page.getByRole('button', { name: '继续上次训练' })).toBeVisible();
   await page.getByRole('button', { name: '继续上次训练' }).click();
-  await expect(page).toHaveURL(/companion.*workflowId=/);
-  await expect(page.locator('.guided-stages')).toContainText('确认情境');
-  await page.reload();
-  await expect(page.locator('.guided-stages')).toContainText('确认情境');
+  await expect(page).toHaveURL(/workflowId=/);
+  // 引导复盘面板随旧对话页一起拆除，下一个提交在首页重新提供。
   await page.goto(target('/'));
   await page.getByText(/其他未完成训练/).click();
   await page.getByRole('button', { name: /已暂停/ }).click();

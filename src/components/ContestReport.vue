@@ -83,7 +83,7 @@ const downloadCard = () =>
 <template>
   <RouterLink
     class="astra-context-link"
-    :to="{ path: '/companion', query: { source: 'cf', contestId: String(props.contestId) } }"
+    :to="{ path: '/', query: { source: 'cf', contestId: String(props.contestId) } }"
     >与星澪复盘这场比赛</RouterLink
   >
   <section class="auto-report" aria-label="自动比赛报告">
@@ -122,7 +122,6 @@ const downloadCard = () =>
     <template v-if="current">
       <div :key="current.session.key" class="report-score">
         <div>
-          <span class="eyebrow">{{ labels[current.session.type] }} / CF PERFORMANCE</span>
           <div class="score-value">
             {{
               current.performanceRating.bound === 'upper'
@@ -159,8 +158,7 @@ const downloadCard = () =>
       </div>
       <h3>下一场的行动建议</h3>
       <p v-if="!current.advice.length" class="subtle">目前没有足够证据触发具体建议。</p>
-      <article v-for="(advice, i) in current.advice" :key="advice.id" class="advice-card">
-        <span class="eyebrow">{{ String(i + 1).padStart(2, '0') }} / ACTION</span>
+      <article v-for="advice in current.advice" :key="advice.id" class="advice-card">
         <p>
           <strong>{{ advice.evidence }}</strong>
         </p>

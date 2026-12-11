@@ -561,9 +561,8 @@ watch(owner, () => {
 <template>
   <div class="page-head">
     <div>
-      <div class="eyebrow">LEARN / CONNECT / VERIFY</div>
       <h1>知识中心</h1>
-      <RouterLink class="astra-context-link" to="/companion">与星澪讨论知识</RouterLink>
+      <RouterLink class="astra-context-link" to="/">与星澪讨论知识</RouterLink>
       <p class="subtle">从算法原理出发，连接自己的复盘，再用练习验证。</p>
     </div>
   </div>
@@ -595,7 +594,6 @@ watch(owner, () => {
     <div class="panel knowledge-discovery">
       <div class="knowledge-overview">
         <div>
-          <span class="eyebrow">YOUR ALGORITHM LIBRARY</span>
           <h2>知识与经验库</h2>
         </div>
         <p>
@@ -664,7 +662,6 @@ watch(owner, () => {
     <section class="knowledge-mine learning-stack" aria-label="我的沉淀">
       <div class="experience-heading">
         <div>
-          <span class="eyebrow">FROM YOUR PRACTICE</span>
           <h2>我的沉淀</h2>
           <p class="small subtle">
             经验卡来自题目复盘，模板是你自写的代码与思路；确认或审核通过后进入检索，星澪回答时直接引用。
@@ -862,7 +859,7 @@ watch(owner, () => {
             v-if="t.knowledgeIds.length"
             class="small-button"
             :to="{
-              path: '/companion',
+              path: '/',
               query: {
                 skill: t.knowledgeIds[0],
                 ask: '请结合我的模板「' + t.title + '」讲解它的适用条件、易错点和进阶变体。',
@@ -905,7 +902,7 @@ watch(owner, () => {
             v-if="selectedTemplate.knowledgeIds.length"
             class="small-button"
             :to="{
-              path: '/companion',
+              path: '/',
               query: {
                 skill: selectedTemplate.knowledgeIds[0],
                 ask:

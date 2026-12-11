@@ -240,7 +240,6 @@ async function add() {
 <template>
   <div class="page-head">
     <div>
-      <div class="eyebrow">YOUR PROBLEM NOTEBOOK</div>
       <h1>
         错题库<span class="heading-count">{{ total }}</span>
       </h1>

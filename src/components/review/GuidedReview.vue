@@ -195,7 +195,6 @@ onBeforeUnmount(() => {
   <section class="guided-review learning-stack" aria-label="ReAct 引导复盘">
     <div class="section-head">
       <div>
-        <span class="eyebrow">READ · ACT · CHECK</span>
         <h2>ReAct 引导复盘</h2>
         <p>读取记录，查证假设，一次解决一个问题。</p>
       </div>

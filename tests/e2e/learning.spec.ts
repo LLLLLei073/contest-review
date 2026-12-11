@@ -98,7 +98,7 @@ test('learning loop: draft, confirm, RAG, graph, diagnosis, next-day agent, hint
   await page.getByRole('button', { name: '生成经验卡草稿' }).click();
   await expect(page.getByRole('status').filter({ hasText: '已完成' })).toBeVisible();
   await page.getByRole('link', { name: '知识与经验库' }).click();
-  await expect(page.locator('.breadcrumb')).toContainText('知识中心');
+  await expect(page.locator('main h1').first()).toContainText('知识中心');
   await page.getByRole('button', { name: '编辑与确认' }).click();
   await page.getByLabel('我已核对内容及关联知识点，允许用于检索').check();
   await page.getByRole('button', { name: '保存经验卡' }).click();
@@ -110,12 +110,12 @@ test('learning loop: draft, confirm, RAG, graph, diagnosis, next-day agent, hint
   await expect(page.locator('.skill-level-row')).toHaveCount(7);
   await expect(page.locator('.skill-node-card')).toHaveCount(40);
   await expect(page.locator('.skill-level-row').first()).toContainText('实现与模拟');
-  await page.locator('.sidebar nav').getByRole('link', { name: '数据中心' }).click();
+  await page.goto(info.project.name === 'pages' ? './#/insights' : '/insights');
   await page.getByRole('link', { name: '训练统计', exact: true }).click();
   await page.getByRole('button', { name: '学情诊断', exact: true }).click();
   await page.getByRole('button', { name: '生成学情诊断' }).click();
   await expect(page.getByText('证据显示需要复核边界条件。')).toBeVisible();
-  await page.locator('.sidebar nav').getByRole('link', { name: '今日训练' }).click();
+  await page.goto(info.project.name === 'pages' ? './#/classic' : '/classic');
   await page.getByRole('button', { name: '计划', exact: true }).click();
   // AI 调整是预览的可选来源：勾选后点同一个预览按钮走 AI 管线。
   await expect(page.getByLabel('自动调整次日计划（应用运行时触发）')).not.toBeChecked();
@@ -171,7 +171,7 @@ test('learning loop: draft, confirm, RAG, graph, diagnosis, next-day agent, hint
   await expect(page.getByText('结果：未完成')).toBeVisible();
   await page.reload();
   await expect(page.getByText('结果：未完成')).toBeVisible();
-  await page.locator('.sidebar nav').getByRole('link', { name: '知识中心' }).click();
+  await page.goto(info.project.name === 'pages' ? './#/knowledge' : '/knowledge');
   // 算法问答 tab 已并入星澪伙伴（/companion?ask= 预填）；此处验证知识中心仍正常。
   await page.getByRole('button', { name: '技能树', exact: true }).click();
   await expect(page.locator('.skill-level-row').first()).toBeVisible();

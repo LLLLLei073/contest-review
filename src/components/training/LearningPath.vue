@@ -17,7 +17,6 @@ const state = (id: string) => props.tracing.states.find((s) => s.skillId === id)
   <section class="panel path-panel" aria-labelledby="learning-path-title">
     <div class="section-head">
       <div>
-        <span class="eyebrow">A PATH YOU CAN EXPLAIN</span>
         <h2 id="learning-path-title">从基础走向目标</h2>
       </div>
       <span class="badge">{{ path.nodes.length }} 个节点</span>

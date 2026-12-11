@@ -50,7 +50,7 @@ test('automatic report, evidence, cache reload, notes and backup compatibility',
   await page.getByRole('button', { name: '恢复此备份' }).click();
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('tester');
-  await page.getByRole('link', { name: '比赛复盘', exact: true }).click();
+  await page.goto(isPages ? './#/contests' : '/contests');
   await page
     .getByRole('button', { name: /Analysis Fixture Round/ })
     .first()

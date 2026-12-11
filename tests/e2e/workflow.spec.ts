@@ -21,7 +21,7 @@ test('complete local workflow with fixed Codeforces fixtures', async ({ page }, 
   await page.getByRole('button', { name: '同步状态' }).click();
   await page.getByRole('button', { name: '开始首次同步' }).click();
   await expect(page.getByText('同步完成', { exact: true })).toBeVisible({ timeout: 20000 });
-  await page.getByRole('link', { name: '今日训练', exact: true }).click();
+  await page.goto(testInfo.project.name === 'pages' ? './#/classic' : '/classic');
   // 学习方向在计划工作台设定（唯一方向入口）。
   await page.getByRole('button', { name: '计划', exact: true }).click();
   const directionCard = page.locator('.planning-options');
@@ -29,7 +29,7 @@ test('complete local workflow with fixed Codeforces fixtures', async ({ page }, 
   await directionCard.getByRole('button', { name: /保存学习方向/ }).click();
   await page.getByRole('button', { name: '今日题单', exact: true }).click();
   await expect(page.getByText('Two Screens', { exact: true }).first()).toBeVisible();
-  await page.getByRole('link', { name: '错题库', exact: true }).click();
+  await page.goto(testInfo.project.name === 'pages' ? './#/problems' : '/problems');
   await expect(page.getByRole('link', { name: '2000C Two Screens', exact: true })).toBeVisible();
   await page.getByRole('link', { name: '2000C Two Screens', exact: true }).click();
   await page.getByLabel('耗时（分钟）').fill('18');
@@ -49,7 +49,7 @@ test('complete local workflow with fixed Codeforces fixtures', async ({ page }, 
   await expect(page.locator('.markdown img')).toHaveCount(0);
   await page.getByRole('button', { name: '保存笔记', exact: true }).click();
   await expect(page.getByText('复盘已保存')).toBeVisible();
-  await page.getByRole('link', { name: '今日训练', exact: true }).click();
+  await page.goto(testInfo.project.name === 'pages' ? './#/classic' : '/classic');
   await expect
     .poll(() => page.locator('.daily-panel').nth(1).locator('.daily-task').count(), { timeout: 5000 })
     .toBeGreaterThanOrEqual(6);
@@ -68,14 +68,14 @@ test('complete local workflow with fixed Codeforces fixtures', async ({ page }, 
   await page.reload();
   await page.getByRole('button', { name: /重做历史/ }).click();
   await expect(page.getByText('先证明，再实现。')).toBeVisible();
-  await page.getByRole('link', { name: '比赛复盘', exact: true }).click();
+  await page.goto(testInfo.project.name === 'pages' ? './#/contests' : '/contests');
   await page.getByRole('button', { name: /Codeforces Round 980/ }).click();
   await page.getByRole('button', { name: '补充笔记' }).click();
   await page.getByLabel('关键失误', { exact: true }).fill('没有先想清楚边界。');
   await page.getByLabel('下一场的改进').fill('留十分钟检查边界。');
   await page.getByRole('button', { name: '保存比赛复盘' }).click();
   await expect(page.getByText('比赛复盘已保存')).toBeVisible();
-  await page.locator('.sidebar nav').getByRole('link', { name: '数据中心' }).click();
+  await page.goto(testInfo.project.name === 'pages' ? './#/insights' : '/insights');
   await page.getByRole('link', { name: '训练统计', exact: true }).click();
   await page.getByRole('link', { name: '查看算法领域掌握度' }).click();
   await expect(page.getByRole('heading', { name: '能力雷达', exact: true })).toBeVisible();
@@ -84,7 +84,7 @@ test('complete local workflow with fixed Codeforces fixtures', async ({ page }, 
   await page.getByRole('button', { name: '练习趋势' }).click();
   await expect(page.getByRole('heading', { name: '最近 14 天的重做记录' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('statistics.png'), fullPage: true });
-  await page.getByRole('link', { name: '设置与数据', exact: true }).click();
+  await page.goto(testInfo.project.name === 'pages' ? './#/settings' : '/settings');
   await page.getByRole('button', { name: '备份与恢复' }).first().click();
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出备份' }).click();
@@ -101,14 +101,14 @@ test('complete local workflow with fixed Codeforces fixtures', async ({ page }, 
   await page.getByRole('button', { name: '恢复此备份' }).click();
   await acceptConfirm(page);
   await expect(page.getByText('备份恢复完成')).toBeVisible();
-  await page.getByRole('link', { name: '错题库', exact: true }).click();
+  await page.goto(testInfo.project.name === 'pages' ? './#/problems' : '/problems');
   await page.getByRole('link', { name: '2000C Two Screens', exact: true }).click();
   await expect(page.getByLabel('当时的思路', { exact: false })).toHaveValue('只考虑了单个字符串。');
-  await page.getByRole('link', { name: '今日训练', exact: true }).click();
+  await page.goto(testInfo.project.name === 'pages' ? './#/classic' : '/classic');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: testInfo.outputPath('dashboard-mobile.png'), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await expect(page.getByRole('link', { name: '错题库', exact: true })).toBeVisible();
+  await expect(page.locator('main h1').first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -127,7 +127,7 @@ test('manual problems, ignore restore, filters and invalid backup preserve data 
   await page.getByLabel('Codeforces Handle').fill('secondary');
   await page.getByRole('button', { name: '绑定用户名' }).click();
   await expect(page.locator('.profile-chip')).toContainText('secondary');
-  await page.getByRole('link', { name: '错题库', exact: true }).click();
+  await page.goto(testInfo.project.name === 'pages' ? './#/problems' : '/problems');
   await expect(page.getByText('这里还没有匹配的题目')).toBeVisible();
   await page.getByRole('button', { name: '手动添加' }).click();
   await page.getByLabel('比赛 ID').fill('2100');
@@ -167,7 +167,7 @@ test('manual problems, ignore restore, filters and invalid backup preserve data 
   await page.getByLabel('题目编号').fill('D');
   await page.getByRole('button', { name: '打开已有题目' }).click();
   await expect(page.getByRole('heading', { name: 'My unsolved problem' })).toBeVisible();
-  await page.getByRole('link', { name: '设置与数据', exact: true }).click();
+  await page.goto(testInfo.project.name === 'pages' ? './#/settings' : '/settings');
   await page.getByRole('button', { name: '备份与恢复' }).first().click();
   await page.getByLabel('选择备份文件').setInputFiles({
     name: 'broken.json',
@@ -177,13 +177,13 @@ test('manual problems, ignore restore, filters and invalid backup preserve data 
   await page.getByRole('button', { name: '恢复此备份' }).click();
   await acceptConfirm(page);
   await expect(page.getByRole('alert')).toContainText('输入格式不正确');
-  await page.getByRole('link', { name: '错题库', exact: true }).click();
+  await page.goto(testInfo.project.name === 'pages' ? './#/problems' : '/problems');
   await expect(page.getByRole('link', { name: '2100D My unsolved problem', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: '设置与数据', exact: true }).click();
+  await page.goto(testInfo.project.name === 'pages' ? './#/settings' : '/settings');
   await page.getByRole('button', { name: '账号连接' }).click();
   await page.getByRole('button', { name: 'isolation_reference', exact: true }).click();
   await expect(page.locator('.profile-chip')).toContainText('isolation_reference');
-  await page.getByRole('link', { name: '错题库', exact: true }).click();
+  await page.goto(testInfo.project.name === 'pages' ? './#/problems' : '/problems');
   await expect(page.getByRole('link', { name: '2000C Two Screens', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: '2100D My unsolved problem', exact: true })).toHaveCount(0);
 });

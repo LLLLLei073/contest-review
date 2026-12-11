@@ -281,7 +281,6 @@ watch(owner, () => {
     <p v-if="message" role="status">{{ message }}</p>
     <template v-if="state">
       <section class="panel planning-options">
-        <span class="eyebrow">LEARN WITH INTENTION</span>
         <h2>学习方向</h2>
         <p class="subtle">
           训练领域决定每日新题的配额方向，预算与新题量控制强度。保存后只作用于未来的安排，当天题单保持稳定。
@@ -341,7 +340,6 @@ watch(owner, () => {
         </p>
       </section>
       <section class="panel planning-preview">
-        <span class="eyebrow">PLAN AHEAD</span>
         <h2>预览未来计划</h2>
         <p class="subtle">
           按上面的方向生成某一天的完整题单：先修、预算与周目标约束选题，长期计划当日的题会原样保留。确认后才生效。

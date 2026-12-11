@@ -190,7 +190,6 @@ watch(
 <template>
   <div class="page-head">
     <div>
-      <div class="eyebrow">YOUR DAILY PRACTICE</div>
       <h1>今日训练</h1>
       <p>复习旧题，学习新知。每栏按今天的安排保持固定。</p>
     </div>
@@ -263,7 +262,6 @@ watch(
         <section v-if="settings.activeHandle" class="panel weekly-goal">
           <div class="section-head">
             <div>
-              <span class="eyebrow">WEEKLY FOCUS</span>
               <h2>本周训练目标</h2>
               <p v-if="day?.weeklyGoal">
                 {{ day.weeklyGoal.mode === 'focus' ? '专注' : '均衡' }} ·

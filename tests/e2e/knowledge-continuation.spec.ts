@@ -181,7 +181,7 @@ test('submitting a user template stores it, feeds retrieval and shows on the ski
   );
   await expect(approvedArticle.getByRole('link', { name: '问星澪', exact: true })).toHaveAttribute(
     'href',
-    /\/companion\?skill=dsu/,
+    /\/\?skill=dsu/,
   );
   const block = article.locator('.knowledge-templates');
   await expect(block).toContainText('并查集路径压缩模板');

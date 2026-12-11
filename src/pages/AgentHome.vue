@@ -1,15 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { MessageCircle, Send, Square, Plus, Sparkles, Trash2, ArrowUpRight } from 'lucide-vue-next';
+import { MessageCircle, Send, Square, Sparkles } from 'lucide-vue-next';
 import { api, settings } from '../api';
 import { useAgentChat } from '../agent/useAgentChat';
-import { growth } from '../growth';
 import CardHost from '../cards/CardHost.vue';
-import Companion from '../components/Companion.vue';
 import Markdown from '../components/Markdown.vue';
 import ProposalCard from '../components/agent/ProposalCard.vue';
-import SessionList from '../components/agent/SessionList.vue';
 import MemoryPanel from '../components/agent/MemoryPanel.vue';
 import Dashboard from './Dashboard.vue';
 import type { AgentContext } from '../../shared/agent-domain';
@@ -36,9 +33,7 @@ function context(): AgentContext {
 }
 const chat = useAgentChat({ context });
 const {
-  sessions,
   memories,
-  selected,
   preferences,
   input,
   error,
@@ -52,8 +47,6 @@ const {
   proposals,
   timeline,
   load,
-  create,
-  choose,
   runTool,
   send,
   stop,
@@ -62,19 +55,8 @@ const {
   savePreferences,
   saveMemory,
   removeMemory,
-  removeSession,
 } = chat;
 
-const chips = [
-  { label: '今天练什么', tool: 'home_briefing', input: {} },
-  { label: '到期复习', tool: 'problem_query', input: { due: 'yes' } },
-  { label: '薄弱领域', tool: 'mastery_radar', input: {} },
-  { label: '未来计划', tool: 'plan_today', input: {} },
-  { label: '学习证据', tool: 'evidence_snapshot', input: {} },
-  { label: '比赛复盘', tool: 'contest_report', input: {} },
-  { label: '数据中心', tool: 'training_stats', input: {} },
-  { label: '月度报告', tool: 'monthly_report', input: {} },
-];
 
 /** 旧首页的子视图（计划、迁移等）继续由经典界面承载，深链接不失效。 */
 const legacyView = computed(() => {
@@ -183,32 +165,6 @@ onBeforeUnmount(() => chat.stopRun());
   </div>
 
   <div v-else class="astra-layout">
-    <aside class="astra-sessions agent-sessions card">
-      <div class="astra-profile">
-        <Companion :appearance="growth?.equipment.appearance" />
-        <div><strong>星澪 / ASTRA</strong><span class="subtle small">温柔理性的学习搭档</span></div>
-      </div>
-      <button class="button primary" :disabled="busy" @click="create">
-        <Plus :size="16" /> 新建会话
-      </button>
-      <p class="subtle small">快捷指令</p>
-      <div class="agent-chips">
-        <button
-          v-for="chip in chips"
-          :key="chip.tool"
-          class="button small"
-          :disabled="busy"
-          @click="runTool(chip.tool, chip.input)"
-        >
-          {{ chip.label }}
-        </button>
-      </div>
-      <SessionList :sessions="sessions" :selected="selected" :busy="busy" @select="choose" />
-      <button v-if="selected" class="button ghost small" :disabled="busy" @click="removeSession">
-        <Trash2 :size="14" /> 删除当前会话
-      </button>
-      <RouterLink class="subtle small" to="/settings?view=ai">模型设置与能力测试 <ArrowUpRight :size="12" /></RouterLink>
-    </aside>
 
     <section class="astra-dialog card" aria-label="星澪对话">
       <header class="astra-dialog-header">

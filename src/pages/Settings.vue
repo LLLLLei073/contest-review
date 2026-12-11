@@ -329,7 +329,6 @@ async function sync(mode = 'incremental', resume = false) {
 <template>
   <div class="page-head">
     <div>
-      <div class="eyebrow">YOUR DATA, YOUR SPACE</div>
       <h1>设置与数据</h1>
       <p>连接你的训练记录，妥善保存每一次思考。</p>
     </div>

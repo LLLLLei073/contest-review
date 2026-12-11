@@ -120,9 +120,7 @@ test('agent home shows real cards without waiting for the model, and degrades to
   await expect(page.locator('.agent-card').first()).toBeVisible();
   await expect(page.locator('.agent-card').first()).toContainText('今日题单');
   await page.screenshot({ path: info.outputPath('agent-home-desktop.png'), fullPage: true });
-  // 快捷指令直调工具，产出错题库卡片。
-  await page.getByRole('button', { name: '到期复习' }).click();
-  await expect(page.locator('.agent-card').filter({ hasText: '错题库' }).first()).toBeVisible();
+  // 快捷指令入口随会话左栏一起拆除，下一个提交改由 ⌘K 命令提供。
   // 与模型对话仍然可用。
   await page.getByLabel('发送给星澪的消息').fill('我的学习进度如何？');
   await page.getByRole('button', { name: '发送', exact: true }).click();

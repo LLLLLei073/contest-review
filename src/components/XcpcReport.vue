@@ -84,7 +84,7 @@ const downloadCard = () =>
 <template>
   <RouterLink
     class="astra-context-link"
-    :to="{ path: '/companion', query: { source: 'xcpc', contestId: props.slug } }"
+    :to="{ path: '/', query: { source: 'xcpc', contestId: props.slug } }"
     >与星澪复盘这场比赛</RouterLink
   >
   <section class="auto-report" aria-label="XCPC 比赛报告">
@@ -165,7 +165,6 @@ const downloadCard = () =>
       <h3>下一场的行动建议</h3>
       <p v-if="!data.report?.advice.length" class="subtle">暂无足够证据生成具体建议。</p>
       <article v-for="(a, i) in data.report?.advice" :key="i" class="advice-card">
-        <span class="eyebrow">{{ String(i + 1).padStart(2, '0') }} / ACTION</span>
         <p>
           <strong>{{ a.evidence }}</strong>
         </p>

@@ -94,14 +94,14 @@ test('Pages AtCoder-only flow keeps review, categories, report and backup in bro
   await page.getByRole('button', { name: '账号连接' }).click();
   await expect(page.getByText('已从官方比赛历史验证该用户名')).toBeVisible();
   expect(mirrorResources).toBe(3);
-  await page.getByRole('link', { name: '今日训练', exact: true }).click();
+  await page.goto('./#/classic');
   await expect(page.locator('.daily-task').getByText('Review A', { exact: true })).toBeVisible();
   await expect(page.getByText('新知题仅从 Codeforces 选择。')).toBeVisible();
   await page.getByRole('link', { name: '查看笔记' }).first().click();
   await expect(page.getByText('ATCODER / abc777_a')).toBeVisible();
   await page.getByText('数学', { exact: true }).first().click();
   await page.getByRole('button', { name: '保存笔记', exact: true }).click();
-  await page.locator('.sidebar nav').getByRole('link', { name: '数据中心' }).click();
+  await page.goto('./#/insights');
   await page.getByRole('link', { name: '训练统计', exact: true }).click();
   await page.getByLabel('统计来源').selectOption('atcoder');
   await page.getByRole('link', { name: '查看算法领域掌握度' }).click();
@@ -111,16 +111,16 @@ test('Pages AtCoder-only flow keeps review, categories, report and backup in bro
     page.getByRole('group', { name: '雷达图系列' }).getByRole('button', { name: 'AtCoder' }),
   ).toHaveAttribute('aria-pressed', 'true');
   includeAc = true;
-  await page.getByRole('link', { name: '设置与数据', exact: true }).click();
+  await page.goto('./#/settings');
   await page.getByRole('button', { name: '账号连接' }).click();
   await page.getByRole('button', { name: 'AtCoder', exact: true }).click();
   await page.getByRole('button', { name: '同步状态' }).click();
   await page.getByRole('button', { name: '增量同步' }).click();
   await expect(atcoderSync).toContainText('正在同步', { timeout: 10000 });
   await expect(atcoderSync).toContainText('同步完成', { timeout: 20000 });
-  await page.getByRole('link', { name: '今日训练', exact: true }).click();
+  await page.goto('./#/classic');
   await expect(page.getByText('重做完成 · 待复盘')).toBeVisible();
-  await page.getByRole('link', { name: '比赛复盘', exact: true }).click();
+  await page.goto('./#/contests');
   await page.getByRole('button', { name: /ABC Browser Fixture/ }).click();
   await expect(page.getByRole('button', { name: /ABC Browser Fixture/ })).toContainText('AtCoder 正式参赛');
   await expect(page.locator('.report-score')).toContainText('AtCoder 官方 Performance');
@@ -150,7 +150,7 @@ test('Pages AtCoder-only flow keeps review, categories, report and backup in bro
   await expect(page.locator('.contest-editor')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.getByRole('link', { name: '设置与数据', exact: true }).click();
+  await page.goto('./#/settings');
   await page.getByRole('button', { name: '备份与恢复' }).first().click();
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出备份' }).click();

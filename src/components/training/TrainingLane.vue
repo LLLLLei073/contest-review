@@ -18,7 +18,6 @@ const newDone = computed(() => props.day?.newProblems.filter((task) => task.comp
   <section v-if="lane === 'review'" class="panel daily-panel">
     <div class="section-head">
       <div>
-        <span class="eyebrow">01 / REVIEW</span>
         <h2>
           复习 <span class="count">{{ reviewDone }}/{{ day?.review.length ?? 0 }}</span>
         </h2>
@@ -107,7 +106,6 @@ const newDone = computed(() => props.day?.newProblems.filter((task) => task.comp
   <section v-else class="panel daily-panel">
     <div class="section-head">
       <div>
-        <span class="eyebrow">02 / DISCOVER</span>
         <h2>
           新知 <span class="count">{{ newDone }}/{{ day?.newProblems.length ?? 0 }}</span>
         </h2>

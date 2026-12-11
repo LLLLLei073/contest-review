@@ -339,7 +339,6 @@ onBeforeUnmount(() => {
 <template>
   <div class="page-head">
     <div>
-      <div class="eyebrow">ALL PLATFORMS, ONE VIEW</div>
       <h1>数据中心</h1>
       <p>绑定各平台账号，把 Codeforces、AtCoder 与洛谷的训练数据放在同一页。</p>
     </div>

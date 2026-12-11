@@ -65,7 +65,9 @@ test('restored legacy review state shows completed evaluation and explains incom
   });
   await page.getByRole('button', { name: '恢复此备份' }).click();
   await acceptConfirm(page);
-  await page.getByRole('link', { name: '今日训练', exact: true }).click();
+  // 恢复是异步落盘：等完成提示再跳转，否则读到的还是旧数据。
+  await expect(page.getByText(/恢复成功|备份恢复完成/).first()).toBeVisible();
+  await page.goto(info.project.name === 'pages' ? './#/classic' : '/classic');
   const reviewed = page.locator('.daily-panel').first().locator('.daily-task');
   await expect(reviewed).toHaveCount(2);
   await expect(reviewed.nth(0)).toHaveAttribute('data-phase', 'done');

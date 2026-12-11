@@ -240,7 +240,6 @@ onBeforeUnmount(() => {
 <template>
   <div class="page-head">
     <div>
-      <span class="eyebrow">FOCUSED PRACTICE</span>
       <h1>知识点连战</h1>
       <p>一个知识点，一题接一题。AC 后自动换题，独立完成获得连战加成。</p>
     </div>

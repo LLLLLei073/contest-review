@@ -73,7 +73,7 @@ test('long-run program: wizard preview of all days, confirm feeds today, swap re
   await page.getByRole('button', { name: '恢复此备份' }).click();
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('program_browser');
-  await page.getByRole('link', { name: '今日训练', exact: true }).click();
+  await page.goto(base + 'classic');
   await page.getByRole('button', { name: '计划', exact: true }).click();
   // 向导默认折叠：先开启再走 7 天流程。
   await page.getByRole('button', { name: '开启长期计划' }).click();
@@ -121,7 +121,7 @@ test('mid-program calibration raises remaining bands after strong completion', a
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('program_calibrate');
   page.on('dialog', (dialog) => dialog.accept());
-  await page.getByRole('link', { name: '今日训练', exact: true }).click();
+  await page.goto(base + 'classic');
   await page.getByRole('button', { name: '计划', exact: true }).click();
   await expect(page.getByText('ACTIVE · 进行中')).toBeVisible();
   await expect(page.getByText(/前半程完成率 100%/)).toBeVisible();
@@ -184,7 +184,7 @@ test('completed program renders the summary report with radar comparison', async
   await page.getByRole('button', { name: '恢复此备份' }).click();
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('program_report');
-  await page.getByRole('link', { name: '今日训练', exact: true }).click();
+  await page.goto(base + 'classic');
   await page.getByRole('button', { name: '计划', exact: true }).click();
   await expect(page.getByText('计划总结报告')).toBeVisible();
   await expect(page.locator('.program-radar svg').first()).toBeVisible();

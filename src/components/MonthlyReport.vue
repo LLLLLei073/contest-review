@@ -108,13 +108,12 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <RouterLink class="astra-context-link" :to="{ path: '/companion', query: { month, source: props.source } }"
+  <RouterLink class="astra-context-link" :to="{ path: '/', query: { month, source: props.source } }"
     >与星澪解读本月报告</RouterLink
   >
   <section class="panel monthly-report" aria-label="月度算法报告" :aria-busy="loading">
     <div class="section-head">
       <div>
-        <span class="eyebrow">MONTHLY ALGORITHM REPORT</span>
         <h2 tabindex="-1">月度算法报告</h2>
         <p>按北京时间统计；当月报告截至当前，综合考量有据可查。</p>
       </div>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
-import { Flag, ArrowUpRight, Save, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-vue-next';
+import { Flag, ArrowUpRight, Save, ChevronLeft, ChevronRight } from 'lucide-vue-next';
 import type { ContestReview, CFRating } from '../../shared/domain';
 import type { BatchJob } from '../../shared/xcpc';
 import { api, notify, job, settings, loadSettings, unixDay } from '../api';
@@ -362,22 +362,11 @@ onBeforeRouteLeave(() => !dirty.value || confirmDialog('比赛复盘尚未保存
 <template>
   <div class="page-head">
     <div>
-      <div class="eyebrow">LOOK BACK, MOVE FORWARD</div>
       <h1>比赛复盘</h1>
       <p>不只看最后的排名，也看每一个决策。</p>
     </div>
     <div class="button-row">
-      <button
-        class="primary"
-        :disabled="
-          batchBusy ||
-          batch?.status === 'running' ||
-          (!settings.activeHandle && !settings.xcpcPlayer && !settings.activeAtcoder)
-        "
-        @click="oneClick"
-      >
-        <RefreshCw :size="16" />一键复盘全部待复盘比赛</button
-      ><span class="date-chip"><Flag :size="16" />{{ rows.length }} 场关联比赛</span>
+      <span class="date-chip"><Flag :size="16" />{{ rows.length }} 场关联比赛</span>
     </div>
   </div>
   <nav class="content-switcher" aria-label="比赛复盘内容">
@@ -527,16 +516,6 @@ onBeforeRouteLeave(() => !dirty.value || confirmDialog('比赛复盘尚未保存
             </div>
             <div class="section-head">
               <div>
-                <span class="eyebrow"
-                  >{{
-                    selected.source === 'cf'
-                      ? 'CODEFORCES'
-                      : selected.source === 'atcoder'
-                        ? 'ATCODER'
-                        : 'XCPC RATING'
-                  }}
-                  / {{ selected.id }}</span
-                >
                 <h2 tabindex="-1">{{ selected.name }}</h2>
               </div>
               <button

@@ -17,7 +17,6 @@ const status = { preview: '待确认', applied: '已采纳', reverted: '已撤�
   <section class="panel plan-preview" aria-labelledby="plan-preview-title">
     <div class="section-head">
       <div>
-        <span class="eyebrow">REVIEW BEFORE APPLYING</span>
         <h2 id="plan-preview-title">{{ decision.request.date }} · 计划预览</h2>
       </div>
       <span class="badge">{{ status[decision.status] }}</span>

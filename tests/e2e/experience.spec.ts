@@ -87,7 +87,8 @@ test('problem notes and shared assistant context survive tool switches and histo
   await expect(page.getByLabel('我目前的思路')).toHaveValue('直接输出');
   await page.getByRole('button', { name: '复盘笔记', exact: true }).click();
   await expect(page.getByLabel('当时的思路', { exact: false })).toHaveValue('未保存的思路');
-  await page.locator('.sidebar nav').getByRole('link', { name: '错题库', exact: true }).click();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('option', { name: /错题库/ }).click();
   await dismissConfirm(page);
   await expect(page.getByRole('heading', { name: 'Experience Fixture' })).toBeVisible();
   await page.getByRole('button', { name: '保存笔记', exact: true }).click();

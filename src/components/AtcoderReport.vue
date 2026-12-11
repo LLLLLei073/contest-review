@@ -95,7 +95,7 @@ watch(
 <template>
   <RouterLink
     class="astra-context-link"
-    :to="{ path: '/companion', query: { source: 'atcoder', contestId: props.contestId } }"
+    :to="{ path: '/', query: { source: 'atcoder', contestId: props.contestId } }"
     >与星澪复盘这场比赛</RouterLink
   >
   <section class="auto-report" aria-label="AtCoder 比赛报告">
@@ -126,7 +126,6 @@ watch(
       </p>
       <div class="report-score">
         <div>
-          <span class="eyebrow">ATCODER / OFFICIAL PERFORMANCE</span>
           <div class="score-value">{{ report.official?.performance ?? '—' }}</div>
           <strong>AtCoder 官方 Performance</strong>
           <p v-if="report.official?.performance == null" class="performance-method">
@@ -181,7 +180,6 @@ watch(
       <h3>下一场的行动建议</h3>
       <p v-if="!report.advice.length" class="subtle">目前没有足够证据触发具体建议。</p>
       <article v-for="(item, i) in report.advice" :key="i" class="advice-card">
-        <span class="eyebrow">{{ String(i + 1).padStart(2, '0') }} / ACTION</span>
         <p>
           <strong>{{ item.evidence }}</strong>
         </p>

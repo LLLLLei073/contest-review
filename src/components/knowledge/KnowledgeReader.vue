@@ -141,7 +141,6 @@ const cardLink = (id: string) => ({
   <div v-if="cards.length" class="knowledge-reader">
     <nav class="panel knowledge-index" aria-label="知识目录">
       <div class="index-heading">
-        <span class="eyebrow">ALGORITHM INDEX</span>
         <p>{{ cards.length }} 个知识点 <span>· 离线可读</span></p>
       </div>
       <RouterLink
@@ -165,7 +164,6 @@ const cardLink = (id: string) => ({
     >
       <header class="reading-head">
         <div class="reading-eyebrow">
-          <span class="eyebrow">{{ selected.category }}</span>
           <span class="difficulty-badge" :data-level="selected.difficulty"
             ><i class="diff-dot" aria-hidden="true"></i>{{ tier(selected.difficulty).name }}<small
               >· CF {{ tier(selected.difficulty).band }}</small
@@ -195,7 +193,7 @@ const cardLink = (id: string) => ({
         <RouterLink
           class="small-button"
           :to="{
-            path: '/companion',
+            path: '/',
             query: { ask: '请结合我的复盘，解释' + selected.title + '的适用条件和常见错误。' },
           }"
         >

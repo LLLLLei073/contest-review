@@ -36,7 +36,6 @@ watch(dataRevision, load);
   <section v-if="health" class="panel training-extra-panel">
     <div class="section-head">
       <div>
-        <span class="eyebrow">DATA HEALTH</span>
         <h2>数据健康</h2>
       </div>
     </div>

@@ -30,7 +30,7 @@ test('legacy backups, IndexedDB persistence, offline reload and tab ownership', 
   await page.getByRole('button', { name: '恢复此备份' }).click();
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('offline_tester');
-  await page.getByRole('link', { name: '错题库', exact: true }).click();
+  await page.goto('./#/problems');
   await page.getByRole('link', { name: '2000C Two Screens', exact: true }).click();
   await page.getByLabel('当时的思路', { exact: false }).fill('浏览器持久化验证');
   await page.getByRole('button', { name: '保存笔记', exact: true }).click();
@@ -54,7 +54,7 @@ test('legacy backups, IndexedDB persistence, offline reload and tab ownership', 
   await page.getByLabel('当时的思路', { exact: false }).fill('离线修改已保存');
   await page.getByRole('button', { name: '保存笔记', exact: true }).click();
   await expect(page.getByText('复盘已保存', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: '设置与数据', exact: true }).click();
+  await page.goto('./#/settings');
   await page.getByRole('button', { name: '备份与恢复' }).first().click();
   const dl = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出备份', exact: true }).click();

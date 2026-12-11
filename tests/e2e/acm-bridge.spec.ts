@@ -18,7 +18,7 @@ test('AcM judge bridge: settings roundtrip, sync lands submissions and review st
   await page.getByRole('button', { name: '绑定用户名' }).click();
   await expect(page.locator('.profile-chip')).toContainText('acm_tester');
 
-  await page.getByRole('link', { name: '设置与数据', exact: true }).click();
+  await page.goto('/settings');
   await page.getByRole('button', { name: '测评机联动' }).click();
   const card = page.getByRole('region', { name: '测评机联动' });
   await expect(card).toBeVisible();
@@ -35,7 +35,7 @@ test('AcM judge bridge: settings roundtrip, sync lands submissions and review st
   await card.getByRole('button', { name: '立即同步' }).click();
   await expect(page.getByText(/同步完成：新落库 1 条/)).toBeVisible({ timeout: 15000 });
   // 题目详情出现 AcM 提交记录，来源标记可见。
-  await page.getByRole('link', { name: '错题库', exact: true }).click();
+  await page.goto('/problems');
   await page.getByRole('link', { name: /2000A|2000:A/ }).first().click();
   // AcM 提交记录落在提交选择的下拉里（含来源与判定）。
   await expect(

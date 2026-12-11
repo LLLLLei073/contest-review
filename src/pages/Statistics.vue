@@ -103,7 +103,6 @@ onBeforeUnmount(() => {
 <template>
   <div class="page-head statistics-head">
     <div>
-      <div class="eyebrow">PROGRESS, NOT PERFECTION</div>
       <h1>训练统计</h1>
       <p>找到反复出现的问题，让下一次练习更有方向。</p>
     </div>
@@ -172,7 +171,6 @@ onBeforeUnmount(() => {
       >
         <div class="section-head">
           <div>
-            <span class="eyebrow">WEEKLY FOCUS</span>
             <h2>本周目标</h2>
           </div>
         </div>
@@ -193,7 +191,6 @@ onBeforeUnmount(() => {
       >
         <div class="section-head">
           <div>
-            <span class="eyebrow">ROOT CAUSE</span>
             <h2>错因改进趋势</h2>
             <p>按保存复盘时的错因快照归集；旧复盘只计入“错因与算法分布”。高频错因已按题型亲和度加权今日推荐选题。</p>
           </div>
@@ -235,7 +232,6 @@ onBeforeUnmount(() => {
       <section v-show="activeSection === 'overview'" class="panel statistics-weekplan">
         <div class="section-head">
           <div>
-            <span class="eyebrow">PLAN VS ACTUAL</span>
             <h2>本周计划 vs 实际</h2>
           </div>
         </div>
@@ -269,7 +265,6 @@ onBeforeUnmount(() => {
       <section v-show="activeSection === 'overview'" class="panel statistics-upcoming">
         <div class="section-head">
           <div>
-            <span class="eyebrow">REVIEW QUEUE</span>
             <h2>复习队列</h2>
           </div>
         </div>
@@ -305,7 +300,6 @@ onBeforeUnmount(() => {
       >
         <summary class="section-head">
           <div>
-            <span class="eyebrow">DAILY PRACTICE</span>
             <h2>最近 14 天题单</h2>
           </div>
           <span class="small subtle">展开每日完成明细</span>
@@ -332,7 +326,6 @@ onBeforeUnmount(() => {
       >
         <div class="section-head">
           <div>
-            <span class="eyebrow">CONSISTENCY MATTERS</span>
             <h2>最近 14 天的重做记录</h2>
           </div>
           <div class="legend">

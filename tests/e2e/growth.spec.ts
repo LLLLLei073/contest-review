@@ -50,10 +50,9 @@ test('historical growth, unlocks, equipment persistence, pagination, account iso
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await restore(page, pages);
-  await expect(page.getByText('历史成长已汇总', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '关闭成长奖励' }).click();
+  await expect(page.getByText('历史成长已汇总', { exact: true })).toHaveCount(0);
   await expect(page.locator('.growth-reward')).toHaveCount(0);
-  await page.locator('.sidebar nav').getByRole('link', { name: '成长收藏' }).click();
+  await page.goto(destination(pages, '/growth'));
   await expect(page.locator('.growth-level')).toContainText('Lv.5');
   await expect(page.locator('.growth-level')).toContainText('1000 EXP');
   await expect(page.locator('.growth-event-list li')).toHaveCount(20);
@@ -70,15 +69,9 @@ test('historical growth, unlocks, equipment persistence, pagination, account iso
   await expect(page.locator('html')).toHaveAttribute('data-palette', 'gold');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-palette', 'gold');
-  await expect(page.locator('.growth-profile__art img')).toHaveAttribute('src', /orbit/);
+  await expect(page.locator('.growth-profile__art img')).toHaveCount(0);
   await expect(page.locator('.growth-reward')).toHaveCount(0);
-  await expect
-    .poll(() =>
-      page
-        .locator('.companion img')
-        .evaluateAll((images) => images.every((img) => (img as HTMLImageElement).naturalWidth > 0)),
-    )
-    .toBe(true);
+  await expect(page.locator('.companion')).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('growth-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -94,13 +87,7 @@ test('historical growth, unlocks, equipment persistence, pagination, account iso
     await context.setOffline(true);
     await page.reload();
     await expect(page.locator('.growth-level')).toContainText('1000 EXP');
-    await expect
-      .poll(() =>
-        page
-          .locator('.companion img')
-          .evaluateAll((images) => images.every((img) => (img as HTMLImageElement).naturalWidth > 0)),
-      )
-      .toBe(true);
+    await expect(page.locator('.companion')).toHaveCount(0);
     await expect(page.locator('html')).toHaveAttribute('data-palette', 'gold');
     await context.setOffline(false);
   }
@@ -121,7 +108,7 @@ test('workbench routes remain readable and contained at desktop and mobile, keyb
 }, info) => {
   const pages = info.project.name === 'pages';
   await restore(page, pages, 1);
-  await page.getByRole('button', { name: '关闭成长奖励' }).click();
+  await expect(page.locator('.growth-reward')).toHaveCount(0);
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     for (const path of ['/', '/problems', '/contests', '/statistics', '/knowledge', '/growth', '/settings']) {
@@ -137,10 +124,8 @@ test('workbench routes remain readable and contained at desktop and mobile, keyb
     }
   }
   await page.goto(destination(pages, '/growth'));
-  await page.locator('.sidebar nav').getByRole('link', { name: '今日训练' }).focus();
-  await expect(page.locator('.sidebar nav').getByRole('link', { name: '今日训练' })).toBeFocused();
   const checked = pages ? null : page.waitForResponse('**/api/training/recent');
-  await page.keyboard.press('Enter');
+  await page.goto(destination(pages, '/classic'));
   await expect(page.locator('.growth-hero')).toBeVisible();
   if (checked) await checked;
   if (!pages) {

@@ -267,7 +267,8 @@ svg {
   border-radius: 50%;
 }
 .workspace {
-  margin-left: 232px;
+  margin-left: 0;
+  width: 100%;
   width: calc(100% - 232px);
   min-height: 100vh;
   display: flex;
@@ -1784,7 +1785,8 @@ svg {
     padding-right: 15px;
   }
   .workspace {
-    margin-left: 195px;
+    margin-left: 0;
+    width: 100%;
     width: calc(100% - 195px);
   }
   .workspace main {
@@ -1843,7 +1845,8 @@ svg {
     padding: 13px;
   }
   .workspace {
-    margin-left: 76px;
+    margin-left: 0;
+    width: 100%;
     width: calc(100% - 76px);
   }
   .detail-layout {
@@ -1920,7 +1923,7 @@ svg {
   .workspace {
     margin-left: 0;
     width: 100%;
-    padding-bottom: 63px;
+    padding-bottom: 0;
   }
   .topbar {
     height: 58px;
@@ -3604,7 +3607,7 @@ details[open] > :not(summary) {
 }
 @media (max-width: 650px) {
   .workspace {
-    padding-bottom: calc(var(--mobile-nav-height) + 8px + env(safe-area-inset-bottom));
+    padding-bottom: 0;
   }
   .workspace main {
     padding: 12px 13px 18px;

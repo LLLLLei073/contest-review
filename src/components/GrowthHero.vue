@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { ArrowUpRight, Sparkles, Trophy } from 'lucide-vue-next';
+import { ArrowUpRight, Trophy } from 'lucide-vue-next';
 import { growth, growthError, refreshGrowth } from '../growth';
-import Companion from './Companion.vue';
 const progress = computed(() =>
   growth.value
     ? ((growth.value.xp - growth.value.levelStart) / (growth.value.nextLevel - growth.value.levelStart)) * 100
@@ -19,7 +18,7 @@ const progress = computed(() =>
         <div class="growth-hero__status">
           <span class="level-mark">Lv.{{ growth.level }}</span
           ><span>{{ growth.xp }} <small>EXP</small></span
-          ><RouterLink class="astra-hero-link" to="/companion"
+          ><RouterLink class="astra-hero-link" to="/"
             >星澪对话 <ArrowUpRight :size="14" /></RouterLink
           ><RouterLink to="/growth">成长收藏 <ArrowUpRight :size="15" /></RouterLink>
         </div>
@@ -58,9 +57,6 @@ const progress = computed(() =>
     </div>
     <div class="growth-hero__art">
       <div class="orbital-ring"></div>
-      <Companion :appearance="growth?.equipment.appearance" /><span class="companion-name"
-        ><Sparkles :size="13" /> 星澪 <small>ASTRA / LEARNING COMPANION</small></span
-      >
     </div>
     <div class="growth-hero__coordinate" aria-hidden="true">SYNC YOUR UNDERSTANDING. // 回解</div>
   </section>

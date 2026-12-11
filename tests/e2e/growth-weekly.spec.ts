@@ -95,7 +95,7 @@ test('higher-stage conditions, complete weekly rewards, filters, evidence and of
   await expect(page.locator('.weekly-event-proof').first()).toBeVisible();
   await page.locator('.weekly-event-proof summary').first().click();
   await expect(page.locator('.weekly-event-proof').first()).toContainText('研习');
-  await page.getByRole('button', { name: '关闭成长奖励' }).click();
+  await expect(page.locator('.growth-reward')).toHaveCount(0);
   await expect(page.locator('.growth-reward')).toHaveCount(0);
   if (await page.getByRole('button', { name: '关闭通知' }).count())
     await page.getByRole('button', { name: '关闭通知' }).click();
@@ -128,13 +128,7 @@ test('higher-stage conditions, complete weekly rewards, filters, evidence and of
     await context.setOffline(true);
     await page.reload();
     await expect(page.locator('.growth-weekly')).toContainText('180 / 180 EXP');
-    await expect
-      .poll(() =>
-        page
-          .locator('.companion img')
-          .evaluateAll((images) => images.every((i) => (i as HTMLImageElement).naturalWidth > 0)),
-      )
-      .toBe(true);
+    await expect(page.locator('.companion')).toHaveCount(0);
     await context.setOffline(false);
   }
   expect(errors).toEqual([]);

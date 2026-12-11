@@ -41,14 +41,7 @@ test('compact layouts keep summaries in view, expose details on demand and fit a
     expect((await page.locator('.statistics-metrics').boundingBox())!.height).toBeLessThan(
       width <= 650 ? 175 : 105,
     );
-    const nav = page.locator('.sidebar');
-    expect(await nav.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
-    const links = page.getByRole('navigation', { name: '主导航' }).getByRole('link');
-    await expect(links).toHaveCount(9);
     if (width <= 650) {
-      expect(
-        (await links.last().boundingBox())!.y + (await links.last().boundingBox())!.height,
-      ).toBeLessThanOrEqual(height);
       await expect(page.getByRole('link', { name: '查看算法领域掌握度' })).toBeVisible();
     }
     measurements.push(
@@ -57,7 +50,6 @@ test('compact layouts keep summaries in view, expose details on demand and fit a
         height: innerHeight,
         pageHeight: document.documentElement.scrollHeight,
         masteryTop: document.querySelector('.statistics-mastery')!.getBoundingClientRect().top,
-        navHeight: document.querySelector('.sidebar')!.getBoundingClientRect().height,
       })),
     );
     await page.screenshot({ path: info.outputPath(`compact-statistics-${width}.png`), fullPage: true });

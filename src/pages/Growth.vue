@@ -11,7 +11,6 @@ import {
   type GrowthHistory,
 } from '../growth';
 import { growthCosmetics, type GrowthEquipment } from '../../shared/growth-domain';
-import Companion from '../components/Companion.vue';
 import GrowthWeekly from '../components/GrowthWeekly.vue';
 const group = ref('all');
 const historyKind = ref('all'),
@@ -99,7 +98,6 @@ onBeforeUnmount(() => {
 <template>
   <div class="page-head">
     <div>
-      <div class="eyebrow">PERSONAL ARCHIVE / 成长档案</div>
       <h1>成长收藏</h1>
       <p>记录真实学习的足迹，解锁属于你的终端。</p>
     </div>
@@ -126,10 +124,6 @@ onBeforeUnmount(() => {
     <section id="growth-preview" class="growth-profile panel">
       <div class="growth-profile__art">
         <div class="orbital-ring"></div>
-        <Companion :appearance="previewAppearance ?? growth.equipment.appearance" /><span
-          class="companion-name"
-          >星澪 / ASTRA</span
-        >
         <button v-if="previewAppearance" class="small-button" @click="previewAppearance = undefined">
           退出预览，显示已装备外观
         </button>
@@ -202,7 +196,6 @@ onBeforeUnmount(() => {
     </section>
     <section id="growth-collection" class="growth-section">
       <div class="section-heading">
-        <span class="eyebrow">01 / COLLECTION</span>
         <h2>终端与伙伴</h2>
         <span class="small subtle">Lv.1—30 · 等级与研习成果共同解锁</span>
       </div>
@@ -214,7 +207,7 @@ onBeforeUnmount(() => {
           :class="{ locked: !growth.stages[index]!.unlocked }"
         >
           <div class="cosmetic-card__art" :data-preview-palette="item.palette">
-            <Companion :appearance="item.appearance" /><span class="cosmetic-card__number">{{
+            <span class="cosmetic-card__number">{{
               String(index + 1).padStart(2, '0')
             }}</span
             ><span v-if="!growth.stages[index]!.unlocked" class="cosmetic-lock"
@@ -222,7 +215,6 @@ onBeforeUnmount(() => {
             >
           </div>
           <div class="cosmetic-card__info">
-            <span class="eyebrow">{{ item.subtitle }}</span>
             <h3>{{ item.name }}</h3>
             <ul class="collection-conditions">
               <li
@@ -273,7 +265,6 @@ onBeforeUnmount(() => {
     </section>
     <section id="growth-achievements" class="growth-section">
       <div class="section-heading">
-        <span class="eyebrow">02 / ACHIEVEMENTS</span>
         <h2>学习成就</h2>
         <span class="small subtle"
           >{{ growth.achievements.filter((a) => a.unlocked).length }} /
@@ -314,7 +305,6 @@ onBeforeUnmount(() => {
   <section id="growth-evidence" class="growth-section panel growth-history">
     <div class="section-head">
       <div>
-        <span class="eyebrow">03 / EVIDENCE LOG</span>
         <h2>经验来源</h2>
       </div>
       <span class="small subtle">北京时间</span>

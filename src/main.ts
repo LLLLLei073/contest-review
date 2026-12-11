@@ -32,7 +32,7 @@ const router = createRouter({
     { path: '/statistics', component: () => import('./pages/Statistics.vue') },
     { path: '/knowledge', component: () => import('./pages/Knowledge.vue') },
     { path: '/growth', component: () => import('./pages/Growth.vue') },
-    { path: '/companion', component: () => import('./pages/Companion.vue') },
+    { path: '/companion', redirect: (to) => ({ path: '/', query: to.query }) },
     { path: '/settings', component: () => import('./pages/Settings.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

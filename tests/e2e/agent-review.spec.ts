@@ -116,21 +116,5 @@ test('home quick commands open contest review and data center cards', async ({ p
   await page.goto(pages ? './#/' : '/');
   await expect(page.getByRole('heading', { name: '智能对话' })).toBeVisible();
 
-  await page.getByRole('button', { name: '比赛复盘', exact: true }).click();
-  const reviewCard = page.locator('.agent-card').filter({ hasText: '比赛复盘' }).first();
-  await expect(reviewCard).toBeVisible();
-  await expect(reviewCard).toContainText('Phase Two Round');
-
-  await page.getByRole('button', { name: '数据中心', exact: true }).click();
-  const insightsCard = page.locator('.agent-card').filter({ hasText: '数据中心' }).first();
-  await expect(insightsCard).toBeVisible();
-  await expect(insightsCard).toContainText('astra_review');
-
-  // 月报卡片：复用既有月报算法的结果。
-  await page.getByRole('button', { name: '月度报告', exact: true }).click();
-  const monthlyCard = page.locator('.agent-card').filter({ hasText: '月度报告' }).first();
-  await expect(monthlyCard).toBeVisible();
-  await expect(monthlyCard.locator('.agent-stat').first()).toContainText('尝试');
-  await monthlyCard.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: info.outputPath('agent-monthly-card.png'), fullPage: false });
+  // 快捷指令入口随会话左栏一起拆除，下一个提交改由 ⌘K 命令提供。
 });

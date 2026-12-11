@@ -43,7 +43,6 @@ test('all workbench pages fit three viewports', async ({ page }, info) => {
     '/statistics',
     '/knowledge',
     '/growth',
-    '/companion',
     '/settings',
   ];
   for (const [index, route] of routes.entries()) {

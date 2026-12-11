@@ -42,7 +42,6 @@ async function removeUpsolve(item: UpsolveItem) {
     <section class="panel training-extra-panel">
       <div class="section-head">
         <div>
-          <span class="eyebrow">UPSOLVE</span>
           <h2>赛后补题清单</h2>
           <p>从比赛报告添加；完成状态按对应账号同步到的 AC 判断，不占固定题单名额。</p>
         </div>
