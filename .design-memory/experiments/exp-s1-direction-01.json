@@ -1,0 +1,495 @@
+{
+  "experimentId": "exp-s1-direction-01",
+  "goal": "为「回解」全站 UI 升级挑选视觉方向：在同一页面、同一视口、同一主题、同一内容下，比较三种材质模型（暖纸面分层阴影 / 冷调半透明玻璃 / 无阴影结构线）的真实渲染差异，供用户挑选。",
+  "pageType": "数据密集型工作台页（/my 训练统计）与对话主场（/ 首页）",
+  "controlledVariables": [
+    "page",
+    "viewport",
+    "theme",
+    "content",
+    "layout",
+    "grid",
+    "navigation",
+    "iconography",
+    "imagery",
+    "data_viz"
+  ],
+  "variedVariables": [
+    "card_style",
+    "color_strategy",
+    "typography",
+    "radius",
+    "shadow",
+    "visual_density",
+    "spacing",
+    "decoration",
+    "brand_tone",
+    "contrast",
+    "visual_hierarchy"
+  ],
+  "status": "closed",
+  "baseline": "baseline：升级前现状（无覆盖层），截图为 .design/artifacts/base-my-light.png",
+  "notes": "4 个变体的 controlledViolations 全部为空；preference_diff 三组（A-B / A-C / B-C）受控检查 10 项全部 held。样例为真实渲染：13 张单页截图 + 3 张四方向总览，产品代码零改动，方向通过 .design/directions/*.css 注入覆盖层实现。字体经 CDP CSS.getPlatformFontsForNode 核实：方向 A 的 h1/h2 实际为 STSong，数字为 Palatino Linotype。机械提取（preference_extract）对 mixed-select 只在「所有选中变体取值一致」的属性上产出条目，而 A 与 B 在 11 个放开变量上取值全部不同，因此不产出任何条目——这是机械规则的正确结果，不是「用户没有偏好」。双方向取值改由 project 作用域的显式 profile 条目记录。未决：默认方向与切换入口，需用户确认后才能定材质方向轴的初始值。",
+  "variants": [
+    {
+      "variantId": "baseline",
+      "experimentId": "exp-s1-direction-01",
+      "screenshot": ".design/artifacts/base-my-light.png",
+      "codeRef": "node .design/tools/capture.mjs --route /my --seed --out .design/artifacts/base-my-light.png（无覆盖层）",
+      "designProperties": {
+        "page": "/my（主样例）与 /（参考）",
+        "viewport": "desktop 1440x1000",
+        "theme": "light（主样例）；dark 为参考",
+        "content": "seed-backup v13 种子数据，无文案差异",
+        "layout": "区块结构与顺序不变（/my：页头→分区切换→四指标→摘要条→四面板；/：引导头→建议→题单卡→输入栏）",
+        "grid": "指标 4 列 / 题单 2 列 / 导航 3 项居中 560px",
+        "navigation": "底部通栏三段导航，高 63px，指示条 2px，位置与几何不变",
+        "iconography": "lucide-vue-next + 自绘 marks，stroke 1.5，不变",
+        "imagery": "无位图，不新增图片",
+        "data_viz": "图表与数值口径不变",
+        "card_style": "扁平描边卡：1px 线 + 9px 圆角，零阴影",
+        "color_strategy": "单强调色绿（#0e7a52）+ 冷中性灰",
+        "typography": "衬线 h1（STSong）+ Bahnschrift 数字 + 系统无衬线正文",
+        "radius": "8–12px 混合（按钮 8 / 卡片 9 / CTA 10 / 气泡 12–14）",
+        "shadow": "无（仅焦点环与跳过链接）",
+        "visual_density": "中等偏紧（统计页指标卡 82px 高）",
+        "spacing": "现值（space-1..6 = 4/8/12/16/24/32）",
+        "decoration": "无装饰元素",
+        "brand_tone": "克制工具感，偏冷",
+        "contrast": "正文约 12:1，弱文本约 5:1",
+        "visual_hierarchy": "仅靠字号与留白，无材质层级"
+      },
+      "changedFromPrevious": [],
+      "references": [
+        {
+          "ref": ".design/artifacts/base-home-light.png",
+          "source": "capture.mjs --route / --seed"
+        },
+        {
+          "ref": ".design/artifacts/base-my-dark.png",
+          "source": "capture.mjs --route /my --theme dark --seed"
+        },
+        {
+          "ref": ".design/artifacts/compare-my-light.png",
+          "source": "compare.mjs 四方向总览（浅色）"
+        }
+      ],
+      "notes": "基线变体：实验内第一个变体，后续三个方向的比较基准；代表升级前现状，不含任何覆盖层。",
+      "createdAt": "2026-12-11T10:35:20.639Z",
+      "recordedAt": "2026-12-11T10:35:20.640Z",
+      "diff": {
+        "changed": [],
+        "held": [],
+        "controlledViolations": []
+      }
+    },
+    {
+      "variantId": "dir-a-paper-ink",
+      "experimentId": "exp-s1-direction-01",
+      "screenshot": ".design/artifacts/a-my-light.png",
+      "codeRef": "node .design/tools/capture.mjs --route /my --seed --css .design/directions/a-paper-ink.css --out .design/artifacts/a-my-light.png",
+      "designProperties": {
+        "page": "/my（主样例）与 /（参考）",
+        "viewport": "desktop 1440x1000",
+        "theme": "light（主样例）；dark 为参考",
+        "content": "seed-backup v13 种子数据，无文案差异",
+        "layout": "区块结构与顺序不变（/my：页头→分区切换→四指标→摘要条→四面板；/：引导头→建议→题单卡→输入栏）",
+        "grid": "指标 4 列 / 题单 2 列 / 导航 3 项居中 560px",
+        "navigation": "底部通栏三段导航，高 63px，指示条 2px，位置与几何不变",
+        "iconography": "lucide-vue-next + 自绘 marks，stroke 1.5，不变",
+        "imagery": "无位图，不新增图片",
+        "data_viz": "图表与数值口径不变",
+        "card_style": "暖纸面卡：7px 圆角 + 暖色分层阴影（1px 环境影 + 22px 柔影）",
+        "color_strategy": "暖中性纸色 + 深松绿单一强调色；强调卡用同色淡渐变",
+        "typography": "衬线标题（h1/h2 均 STSong）+ Palatino 衬线数字 + 标签加字距",
+        "radius": "卡片 7px / 控件 4px",
+        "shadow": "两级暖色阴影（卡片一级，浮层二级）",
+        "visual_density": "舒适（统计页指标卡 98px 高，面板内边距加大）",
+        "spacing": "在现值上放宽一档（指标间距 18px，内容间距 14px）",
+        "decoration": "画布纵向暖调渐变；首页建议项加暖色发丝竖线",
+        "brand_tone": "纸面刊物感，沉静",
+        "contrast": "正文约 13:1，弱文本约 5:1",
+        "visual_hierarchy": "靠暖色阴影分层 + 衬线标题"
+      },
+      "changedFromPrevious": [
+        {
+          "property": "card_style",
+          "from": "扁平描边卡：1px 线 + 9px 圆角，零阴影",
+          "to": "暖纸面卡：7px 圆角 + 暖色分层阴影（1px 环境影 + 22px 柔影）"
+        },
+        {
+          "property": "color_strategy",
+          "from": "单强调色绿（#0e7a52）+ 冷中性灰",
+          "to": "暖中性纸色 + 深松绿单一强调色；强调卡用同色淡渐变"
+        },
+        {
+          "property": "typography",
+          "from": "衬线 h1（STSong）+ Bahnschrift 数字 + 系统无衬线正文",
+          "to": "衬线标题（h1/h2 均 STSong）+ Palatino 衬线数字 + 标签加字距"
+        },
+        {
+          "property": "radius",
+          "from": "8–12px 混合（按钮 8 / 卡片 9 / CTA 10 / 气泡 12–14）",
+          "to": "卡片 7px / 控件 4px"
+        },
+        {
+          "property": "shadow",
+          "from": "无（仅焦点环与跳过链接）",
+          "to": "两级暖色阴影（卡片一级，浮层二级）"
+        },
+        {
+          "property": "visual_density",
+          "from": "中等偏紧（统计页指标卡 82px 高）",
+          "to": "舒适（统计页指标卡 98px 高，面板内边距加大）"
+        },
+        {
+          "property": "spacing",
+          "from": "现值（space-1..6 = 4/8/12/16/24/32）",
+          "to": "在现值上放宽一档（指标间距 18px，内容间距 14px）"
+        },
+        {
+          "property": "decoration",
+          "from": "无装饰元素",
+          "to": "画布纵向暖调渐变；首页建议项加暖色发丝竖线"
+        },
+        {
+          "property": "brand_tone",
+          "from": "克制工具感，偏冷",
+          "to": "纸面刊物感，沉静"
+        },
+        {
+          "property": "contrast",
+          "from": "正文约 12:1，弱文本约 5:1",
+          "to": "正文约 13:1，弱文本约 5:1"
+        },
+        {
+          "property": "visual_hierarchy",
+          "from": "仅靠字号与留白，无材质层级",
+          "to": "靠暖色阴影分层 + 衬线标题"
+        }
+      ],
+      "references": [
+        {
+          "ref": ".design/directions/a-paper-ink.css",
+          "source": "方向覆盖层（仅 S1 探索用）"
+        },
+        {
+          "ref": ".design/artifacts/a-home-light.png",
+          "source": "capture.mjs --route / --seed --css a-paper-ink.css"
+        },
+        {
+          "ref": ".design/artifacts/a-my-dark.png",
+          "source": "capture.mjs --route /my --theme dark --seed --css a-paper-ink.css"
+        },
+        {
+          "ref": ".design/artifacts/compare-my-light.png",
+          "source": "compare.mjs 四方向总览（浅色）"
+        }
+      ],
+      "notes": "方向 A「纸墨」：材质模型＝暖色分层阴影。渲染核实：h1/h2 实际使用 STSong（CDP 平台字体核对），数字使用 Palatino Linotype。风险：STSong 仅单一字重且 font-synthesis 关闭，标题偏细；深色下细横笔在 1x 屏上偏弱。动效性格建议：缓入缓出、墨迹感、不回弹。",
+      "createdAt": "2026-12-11T10:35:20.788Z",
+      "recordedAt": "2026-12-11T10:35:20.789Z",
+      "diff": {
+        "changed": [
+          "card_style",
+          "color_strategy",
+          "typography",
+          "radius",
+          "shadow",
+          "visual_density",
+          "spacing",
+          "decoration",
+          "brand_tone",
+          "contrast",
+          "visual_hierarchy"
+        ],
+        "held": [
+          "page",
+          "viewport",
+          "theme",
+          "content",
+          "layout",
+          "grid",
+          "navigation",
+          "iconography",
+          "imagery",
+          "data_viz"
+        ],
+        "controlledViolations": []
+      }
+    },
+    {
+      "variantId": "dir-b-layered-glass",
+      "experimentId": "exp-s1-direction-01",
+      "screenshot": ".design/artifacts/b-my-light.png",
+      "codeRef": "node .design/tools/capture.mjs --route /my --seed --css .design/directions/b-layered-glass.css --out .design/artifacts/b-my-light.png",
+      "designProperties": {
+        "page": "/my（主样例）与 /（参考）",
+        "viewport": "desktop 1440x1000",
+        "theme": "light（主样例）；dark 为参考",
+        "content": "seed-backup v13 种子数据，无文案差异",
+        "layout": "区块结构与顺序不变（/my：页头→分区切换→四指标→摘要条→四面板；/：引导头→建议→题单卡→输入栏）",
+        "grid": "指标 4 列 / 题单 2 列 / 导航 3 项居中 560px",
+        "navigation": "底部通栏三段导航，高 63px，指示条 2px，位置与几何不变",
+        "iconography": "lucide-vue-next + 自绘 marks，stroke 1.5，不变",
+        "imagery": "无位图，不新增图片",
+        "data_viz": "图表与数值口径不变",
+        "card_style": "半透明玻璃卡：18px 圆角 + 背景模糊 + 冷色分层阴影 + 1px 亮边",
+        "color_strategy": "冷调蓝紫画布 + 靛蓝强调色；唯一饱和渐变给焦点指标卡与主 CTA",
+        "typography": "无衬线标题（Segoe UI Variable，700，收紧字距）+ 渐变数字",
+        "radius": "卡片 18px / 控件 12px / 建议胶囊 999px",
+        "shadow": "冷色分层阴影 + 焦点卡彩色投影",
+        "visual_density": "宽松（统计页指标卡 112px 高，面板与日志内边距加大）",
+        "spacing": "在现值上放宽两档（指标间距 22px，内容间距 18px）",
+        "decoration": "画布双色径向渐变；导航条磨砂；数字渐变填充",
+        "brand_tone": "现代、通透、偏产品化",
+        "contrast": "正文约 14:1，弱文本约 5:1；焦点卡白字于靛蓝渐变约 5.5:1",
+        "visual_hierarchy": "靠半透明层 + 背景模糊 + 彩色焦点卡"
+      },
+      "changedFromPrevious": [
+        {
+          "property": "card_style",
+          "from": "扁平描边卡：1px 线 + 9px 圆角，零阴影",
+          "to": "半透明玻璃卡：18px 圆角 + 背景模糊 + 冷色分层阴影 + 1px 亮边"
+        },
+        {
+          "property": "color_strategy",
+          "from": "单强调色绿（#0e7a52）+ 冷中性灰",
+          "to": "冷调蓝紫画布 + 靛蓝强调色；唯一饱和渐变给焦点指标卡与主 CTA"
+        },
+        {
+          "property": "typography",
+          "from": "衬线 h1（STSong）+ Bahnschrift 数字 + 系统无衬线正文",
+          "to": "无衬线标题（Segoe UI Variable，700，收紧字距）+ 渐变数字"
+        },
+        {
+          "property": "radius",
+          "from": "8–12px 混合（按钮 8 / 卡片 9 / CTA 10 / 气泡 12–14）",
+          "to": "卡片 18px / 控件 12px / 建议胶囊 999px"
+        },
+        {
+          "property": "shadow",
+          "from": "无（仅焦点环与跳过链接）",
+          "to": "冷色分层阴影 + 焦点卡彩色投影"
+        },
+        {
+          "property": "visual_density",
+          "from": "中等偏紧（统计页指标卡 82px 高）",
+          "to": "宽松（统计页指标卡 112px 高，面板与日志内边距加大）"
+        },
+        {
+          "property": "spacing",
+          "from": "现值（space-1..6 = 4/8/12/16/24/32）",
+          "to": "在现值上放宽两档（指标间距 22px，内容间距 18px）"
+        },
+        {
+          "property": "decoration",
+          "from": "无装饰元素",
+          "to": "画布双色径向渐变；导航条磨砂；数字渐变填充"
+        },
+        {
+          "property": "brand_tone",
+          "from": "克制工具感，偏冷",
+          "to": "现代、通透、偏产品化"
+        },
+        {
+          "property": "contrast",
+          "from": "正文约 12:1，弱文本约 5:1",
+          "to": "正文约 14:1，弱文本约 5:1；焦点卡白字于靛蓝渐变约 5.5:1"
+        },
+        {
+          "property": "visual_hierarchy",
+          "from": "仅靠字号与留白，无材质层级",
+          "to": "靠半透明层 + 背景模糊 + 彩色焦点卡"
+        }
+      ],
+      "references": [
+        {
+          "ref": ".design/directions/b-layered-glass.css",
+          "source": "方向覆盖层（仅 S1 探索用）"
+        },
+        {
+          "ref": ".design/artifacts/b-home-light.png",
+          "source": "capture.mjs --route / --seed --css b-layered-glass.css"
+        },
+        {
+          "ref": ".design/artifacts/b-my-dark.png",
+          "source": "capture.mjs --route /my --theme dark --seed --css b-layered-glass.css"
+        },
+        {
+          "ref": ".design/artifacts/compare-my-light.png",
+          "source": "compare.mjs 四方向总览（浅色）"
+        }
+      ],
+      "notes": "方向 B「层叠玻璃」：材质模型＝半透明 + 背景模糊。渲染核实：backdrop-filter 在浅色平缓画布上可见度有限，层次主要靠分层阴影与彩色焦点卡读出；深色下玻璃感更明显。风险：backdrop-filter 有合成开销，导航条与卡片同屏时需实测帧率；渐变数字在 reduce 下无影响（纯静态样式）。动效性格建议：弹簧、带轻微回弹。",
+      "createdAt": "2026-12-11T10:35:20.936Z",
+      "recordedAt": "2026-12-11T10:35:20.938Z",
+      "diff": {
+        "changed": [
+          "card_style",
+          "color_strategy",
+          "typography",
+          "radius",
+          "shadow",
+          "visual_density",
+          "spacing",
+          "decoration",
+          "brand_tone",
+          "contrast",
+          "visual_hierarchy"
+        ],
+        "held": [
+          "page",
+          "viewport",
+          "theme",
+          "content",
+          "layout",
+          "grid",
+          "navigation",
+          "iconography",
+          "imagery",
+          "data_viz"
+        ],
+        "controlledViolations": []
+      }
+    },
+    {
+      "variantId": "dir-c-structural-line",
+      "experimentId": "exp-s1-direction-01",
+      "screenshot": ".design/artifacts/c-my-light.png",
+      "codeRef": "node .design/tools/capture.mjs --route /my --seed --css .design/directions/c-structural-line.css --out .design/artifacts/c-my-light.png",
+      "designProperties": {
+        "page": "/my（主样例）与 /（参考）",
+        "viewport": "desktop 1440x1000",
+        "theme": "light（主样例）；dark 为参考",
+        "content": "seed-backup v13 种子数据，无文案差异",
+        "layout": "区块结构与顺序不变（/my：页头→分区切换→四指标→摘要条→四面板；/：引导头→建议→题单卡→输入栏）",
+        "grid": "指标 4 列 / 题单 2 列 / 导航 3 项居中 560px",
+        "navigation": "底部通栏三段导航，高 63px，指示条 2px，位置与几何不变",
+        "iconography": "lucide-vue-next + 自绘 marks，stroke 1.5，不变",
+        "imagery": "无位图，不新增图片",
+        "data_viz": "图表与数值口径不变",
+        "card_style": "无阴影结构卡：3px 圆角 + 面板顶部 2px 墨线 + 强描边",
+        "color_strategy": "黑白灰 + 朱红信号色（仅激活态、焦点卡顶线、主 CTA）",
+        "typography": "粗黑无衬线标题（800，收紧字距）+ 等宽数字 + 标签字距与大写",
+        "radius": "卡片 3px / 控件 2px",
+        "shadow": "零阴影",
+        "visual_density": "紧凑（统计页指标卡 74px 高，面板内边距收紧）",
+        "spacing": "在现值上收紧一档（指标间距 12px，内容间距 8px）",
+        "decoration": "面板顶部 2px 墨线；首页建议项加底线",
+        "brand_tone": "技术图纸感，高对比",
+        "contrast": "正文约 17:1，弱文本约 5.5:1",
+        "visual_hierarchy": "靠结构线与色调层级"
+      },
+      "changedFromPrevious": [
+        {
+          "property": "card_style",
+          "from": "扁平描边卡：1px 线 + 9px 圆角，零阴影",
+          "to": "无阴影结构卡：3px 圆角 + 面板顶部 2px 墨线 + 强描边"
+        },
+        {
+          "property": "color_strategy",
+          "from": "单强调色绿（#0e7a52）+ 冷中性灰",
+          "to": "黑白灰 + 朱红信号色（仅激活态、焦点卡顶线、主 CTA）"
+        },
+        {
+          "property": "typography",
+          "from": "衬线 h1（STSong）+ Bahnschrift 数字 + 系统无衬线正文",
+          "to": "粗黑无衬线标题（800，收紧字距）+ 等宽数字 + 标签字距与大写"
+        },
+        {
+          "property": "radius",
+          "from": "8–12px 混合（按钮 8 / 卡片 9 / CTA 10 / 气泡 12–14）",
+          "to": "卡片 3px / 控件 2px"
+        },
+        {
+          "property": "shadow",
+          "from": "无（仅焦点环与跳过链接）",
+          "to": "零阴影"
+        },
+        {
+          "property": "visual_density",
+          "from": "中等偏紧（统计页指标卡 82px 高）",
+          "to": "紧凑（统计页指标卡 74px 高，面板内边距收紧）"
+        },
+        {
+          "property": "spacing",
+          "from": "现值（space-1..6 = 4/8/12/16/24/32）",
+          "to": "在现值上收紧一档（指标间距 12px，内容间距 8px）"
+        },
+        {
+          "property": "decoration",
+          "from": "无装饰元素",
+          "to": "面板顶部 2px 墨线；首页建议项加底线"
+        },
+        {
+          "property": "brand_tone",
+          "from": "克制工具感，偏冷",
+          "to": "技术图纸感，高对比"
+        },
+        {
+          "property": "contrast",
+          "from": "正文约 12:1，弱文本约 5:1",
+          "to": "正文约 17:1，弱文本约 5.5:1"
+        },
+        {
+          "property": "visual_hierarchy",
+          "from": "仅靠字号与留白，无材质层级",
+          "to": "靠结构线与色调层级"
+        }
+      ],
+      "references": [
+        {
+          "ref": ".design/directions/c-structural-line.css",
+          "source": "方向覆盖层（仅 S1 探索用）"
+        },
+        {
+          "ref": ".design/artifacts/c-home-light.png",
+          "source": "capture.mjs --route / --seed --css c-structural-line.css"
+        },
+        {
+          "ref": ".design/artifacts/c-my-dark.png",
+          "source": "capture.mjs --route /my --theme dark --seed --css c-structural-line.css"
+        },
+        {
+          "ref": ".design/artifacts/compare-my-light.png",
+          "source": "compare.mjs 四方向总览（浅色）"
+        }
+      ],
+      "notes": "方向 C「结构线」：材质模型＝零阴影 + 2px 结构线。渲染核实：导航条保持 1px 边框（盒高与几何不变），面板顶线为 2px 墨色；深色下墨线反转为亮线。风险：满宽 2px 墨线在长页面上偏重，卡片嵌套（题单卡内含子面板）会出现双线。动效性格建议：短促、线性、几乎无回弹。",
+      "createdAt": "2026-12-11T10:35:21.084Z",
+      "recordedAt": "2026-12-11T10:35:21.086Z",
+      "diff": {
+        "changed": [
+          "card_style",
+          "color_strategy",
+          "typography",
+          "radius",
+          "shadow",
+          "visual_density",
+          "spacing",
+          "decoration",
+          "brand_tone",
+          "contrast",
+          "visual_hierarchy"
+        ],
+        "held": [
+          "page",
+          "viewport",
+          "theme",
+          "content",
+          "layout",
+          "grid",
+          "navigation",
+          "iconography",
+          "imagery",
+          "data_viz"
+        ],
+        "controlledViolations": []
+      }
+    }
+  ],
+  "createdAt": "2026-12-11T10:28:56.110Z",
+  "closedAt": "2026-12-11T10:53:42.999Z",
+  "outcome": "双方向并存：dir-a-paper-ink（纸墨）与 dir-b-layered-glass（层叠玻璃）同时入选，baseline 与 dir-c-structural-line 未入选。用户原话「A和B都做」。"
+}

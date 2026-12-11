@@ -1,0 +1,38 @@
+{
+  "kind": "decision",
+  "id": "dec-s1-dual-direction",
+  "payloadKind": "design-memory",
+  "payload": {
+    "kind": "decision",
+    "id": "dec-s1-dual-direction",
+    "payloadKind": "design-memory",
+    "payload": {
+      "decisionId": "dec-s1-dual-direction",
+      "stage": "S1 视觉方向（design-workflow 阶段 2–3，G2 门禁）",
+      "question": "用户多选 A + B 之后，两套方向如何交付",
+      "options": [
+        "两套可切换：材质方向作为令牌层的一级轴（data-surface），默认一套",
+        "融合成一套：把 A 的暖色阴影与 B 的半透明模糊揉进同一个材质模型",
+        "先做 B、预留 A：先落一套，第二套留接口"
+      ],
+      "chosen": "两套可切换（材质方向轴 data-surface），默认方向待用户定案",
+      "consequences": [
+        "S2 必须把材质方向做成令牌层的一级轴，而不是把两套 CSS 直接堆进产品代码",
+        "样式表与回归面翻倍：两套方向各自维护材质令牌与组件覆盖",
+        "G2 的形式要求是四个属性各有单一取值；本次以「双方向并存」的双值条目满足存在性与置信度（0.8 ≥ 0.5），形式上偏离单一方向门禁"
+      ],
+      "openQuestions": [
+        "默认用哪一套（A 纸墨 / B 层叠玻璃）",
+        "切换入口放在哪里（设置 · 外观，与深浅色并列）"
+      ],
+      "relatedRecords": [
+        "exp-s1-direction-01",
+        "fb-s1-direction-01"
+      ]
+    },
+    "createdAt": "2026-12-11T10:53:33.669Z"
+  },
+  "rationale": "用户在方向门禁上显式多选 A 纸墨 + B 层叠玻璃（原话「A和B都做」）。两套方向的材质模型互斥：A 靠暖色分层阴影读出层级，B 靠半透明 + 背景模糊；融合成一套会让两种层级语言互相抵消（阴影会被模糊层吃掉，模糊层会被不透明纸面底色吃掉）。现有外观机制已有 data-theme（深浅）与 data-palette（装备配色）两级切换轴，再加一级 data-surface 的边际成本最低，也最贴近「都做」的字面要求。",
+  "tradeoff": "样式表与令牌面翻倍：两套方向都要各自维护材质令牌与组件覆盖，回归面从一套变两套；S2 必须把材质方向做成令牌层的一级轴，而不是把两套 CSS 直接堆进产品代码。默认方向与切换入口尚未定案，需用户确认后才能定 data-surface 的初始值。",
+  "createdAt": "2026-12-11T10:53:43.197Z"
+}

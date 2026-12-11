@@ -1,0 +1,43 @@
+{
+  "kind": "product-brief",
+  "id": "brief-contest-review-ui-upgrade",
+  "payloadKind": "product-brief",
+  "payload": {
+    "briefId": "brief-contest-review-ui-upgrade",
+    "productName": "回解 · 算法竞赛错题复盘",
+    "problem": "界面当前是扁平单强调色工作台：材质与层次几乎为零（升级前实测只有首页满足「描边卡 0、阴影 0」，/battle、/contests、/my、/settings 均有阴影容器），动效资产零散且没有统一内核与降级开关，主题切换瞬时无过渡。用户已批准把界面升级为有材质层次、节奏与微交互的完整界面。",
+    "goals": [
+      "全站视觉升级：材质层次（surface 层级 + 阴影 + 边框 + 背景）、更丰富的配色体系（深浅双主题对比度达标）、字号与间距体系重整、图标体系统一",
+      "新建统一动效系统：路由视图过渡、列表与卡片错峰入场、按钮与表单微交互、toast 编排、图表绘制动效、数字滚动、主题切换过渡",
+      "保持性能与无障碍：60fps、零布局抖动、减动效彻底降级、键盘可达、对比度达标",
+      "保留全部业务能力与数据口径，三端（本地服务 / Pages 浏览器存储 / Electron 桌面）行为一致"
+    ],
+    "targetUsers": [
+      "参加算法竞赛（Codeforces / AtCoder / XCPC）并做错题复盘的个人训练者",
+      "要求数据留在本机或本浏览器、不上传的单人用户（README：个人使用、本地存储；在线版存 IndexedDB）",
+      "使用学习伙伴「星澪」做引导复盘、学习任务与知识检索的用户"
+    ],
+    "coreTasks": [
+      "绑定账号并同步公开提交，保留失败题目并安排重做",
+      "每日题单（复习最多 5 题、新知最多 5 题）与重做记录",
+      "写复盘：当时思路、根本原因、正确解法、复杂度、关键反例至少填一项",
+      "比赛复盘：评分依据、分题时间线、赛后补题清单",
+      "查看掌握度雷达、训练统计、月度报告与错因趋势",
+      "备份导出与恢复、账号切换"
+    ],
+    "constraints": [
+      "不改 shared/ 领域层、数据模型、评分口径与三端运行方式",
+      "283 项单测断言口径不变（npm test 必须仍是 282 通过 / 1 跳过 / 0 失败）",
+      "不动 C4/C5 写入语义：beforeunload 守卫、beginWrite/endWrite 窗口、e2e「写完等应用完成信号再跳页」",
+      "不引入阻塞式开场或场景层：.opening-intro / .page-scene / .switch-surface__veil 保持为 0，app-shell 永不 inert",
+      "不做语音类 UI、不做人设头像与伙伴形象、不做装饰性英文标语（FORBIDDEN 7 串保持禁用）",
+      "prefers-reduced-motion 下必须零 Animation 对象（3 条断言原样保留），实现方式是彻底移除动效而不是缩短时长",
+      "动效只用 transform / opacity / clip-path 等合成属性，不得引入横向溢出",
+      "每阶段一个提交，文档与代码同提交，docs/verification.md 每阶段补实测数字"
+    ],
+    "businessContext": "个人使用、本地存储的算法竞赛复盘系统；在线版把数据存在当前浏览器 IndexedDB、不上传，桌面版为 Electron + 本地 SQLite。功能口径与验收记录见 README 与 docs/。本次升级只改界面与动效层，不改业务口径。",
+    "evidenceLevel": "cited",
+    "createdAt": "2026-12-11T10:40:00.000Z"
+  },
+  "createdAt": "2026-12-11T10:35:21.233Z"
+}

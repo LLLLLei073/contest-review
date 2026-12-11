@@ -272,3 +272,30 @@ C4 留下的缺口：守卫只覆盖落盘阶段，不覆盖「内存态已改�
 - 量化闸门新增 `pre-upgrade` 段（`docs/verification/sigma-metrics.json`）：首页描边卡 0 / 阴影 0 / 实心 CTA 0；`/battle` 1 / 1；`/contests` 2 / 2；`/my` 4 / 4；`/settings` 1 / 1；静态扫描硬编码 hex 0 个文件、禁用字号 0 个文件。
 
 补一处口径修正：此前把「描边卡片 0、阴影容器 0」当作全站闸门，实测只有首页成立，其余路由本来就有描边卡片与阴影。S6 重写闸门时以这份实测基线为准。
+
+## 2026-12-11 UI 全面升级 S1：视觉方向探索（真实渲染）
+
+本阶段未改动任何产品代码；三个方向通过 `.design/directions/{a-paper-ink,b-layered-glass,c-structural-line}.css` 注入覆盖层实现，同一页面、同一视口、同一主题、同一内容下只变视觉变量。
+
+实验 `exp-s1-direction-01`（状态 `closed`，`closedAt` 2026-12-11T10:53:42.999Z）：
+
+- 受控变量 10 个（page / viewport / theme / content / layout / grid / navigation / iconography / imagery / data_viz），放开变量 11 个（card_style / color_strategy / typography / radius / shadow / visual_density / spacing / decoration / brand_tone / contrast / visual_hierarchy）。
+- 4 个变体（baseline / dir-a-paper-ink / dir-b-layered-glass / dir-c-structural-line）的 `controlledViolations` 全部为空；`preference_diff` 三组（A-B / A-C / B-C）受控检查 10 项全部 held。
+- 真实渲染产物 16 张：13 张单页截图（`/my` 与 `/`、浅色与深色、baseline 与三个方向，另含一张不强制模式的默认首页）+ 3 张四方向总览（`compare-my-light.png` / `compare-home-light.png` / `compare-my-dark.png`）。
+- 字体经 CDP `CSS.getPlatformFontsForNode` 核实：方向 A 的 `.workspace main h1`、`.statistics-mastery h2`、`.statistics-weekly h2` 实际使用 STSong；`.statistics-content .metric strong` 使用 Palatino Linotype + Microsoft YaHei。
+
+用户选择（`fb-s1-direction-01`，`mixed-select`）：原话「A和B都做」——`dir-a-paper-ink` 与 `dir-b-layered-glass` 同时入选，`baseline` 与 `dir-c-structural-line` 未入选。
+
+机械提取（`preference_extract`）结果为空（`written: []`、`demoted: []`、`notes: []`）。该规则只在「所有选中变体取值一致」的属性上产出条目，而实测 A 与 B 在 11 个放开变量上取值全部不同（`sameCount: 0`）。这是机械规则的正确结果，不是「用户没有偏好」；双方向取值改由 project 作用域的显式条目记录（`visual_density` / `spacing` / `color_strategy` / `typography`，source `explicit`，confidence 0.8）。全局 profile 未写入任何条目（`entryCount: 0`），`profile_conflicts` 为 0。
+
+裁决（`dec-s1-dual-direction`）：两套方向都落地为可切换的材质方向轴（`data-surface`），不做融合、不做「先一套预留」。理由与代价见 `.design-memory/records/decision/dec-s1-dual-direction.json`。G2 的形式要求是四个属性各有单一取值，本次以双值条目满足存在性与置信度（0.8 ≥ 0.5），形式上偏离单一方向门禁。
+
+未决：默认方向（A 纸墨 / B 层叠玻璃）与切换入口位置，需用户确认后才能定 `data-surface` 的初始值。
+
+### 首页显示经典训练台的核实（不是升级造成的回归）
+
+`src/pages/AgentHome.vue:134-141` 的 `resolved` 判定：`mode` 取自 localStorage `contest-review:home-mode`（默认 `auto`），`auto` 下由 `GET /agent/status` 的 `status.mode` 决定 `chat` 还是 `classic`。实测（不写 home-mode 的真实默认首页，`.design/artifacts/default-home-light.png`）：`homeMode: null`、`hasAstraLayout: false`、`hasAgentDegrade: true`、`h1: "今日训练"`，降级文案「还没有配置 AI 接口，智能体暂时无法工作。」。
+
+`shared/agent-service.ts:1371-1379`：`configured` ＝ 库里存在 `ai`/`config`；`hasOwner` ＝ 已绑定 Codeforces 或 AtCoder 用户名；两者同时成立 `mode` 才为 `agent`。文档依据 `docs/astra-agent.md:8,11` 与 `docs/plans/2026-12-10-agent-first-home.md:18`。
+
+因此首页显示经典训练台是既有自动降级，与本次升级无关；升级计划不改产品行为。注：`.design/tools/capture.mjs:78` 在 `addInitScript` 里强制写 `contest-review:home-mode=agent`，所以方向样例里的首页是强制对话模式拍的，不代表本机默认画面。
