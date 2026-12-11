@@ -42,11 +42,23 @@ export function useAgentChat(options: { context: () => AgentContext }) {
     records.value.filter((r): r is Extract<AgentRecord, { kind: 'proposal' }> => r.kind === 'proposal'),
   );
   const current = computed(() => sessions.value.find((s) => s.id === selected.value));
+  /**
+   * 「今日题单」只保留最新的一张：刷新首页会再次产出它，
+   * 旧卡片若留着，首屏就会出现两张一模一样的题单。
+   * 其余卡片按 id 各留各的：不同查询的知识检索卡不能互相顶掉。
+   */
+  const latestArtifacts = computed(() => {
+    const newestBriefing = artifacts.value
+      .filter((artifact) => artifact.artifactKind === 'training-day')
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    const others = artifacts.value.filter((artifact) => artifact.artifactKind !== 'training-day');
+    return newestBriefing ? [...others, newestBriefing] : others;
+  });
   /** 消息与卡片按时间并成一条时间线。 */
   const timeline = computed(() =>
     [
       ...messages.value.map((m) => ({ at: m.createdAt, kind: 'message' as const, record: m })),
-      ...artifacts.value.map((a) => ({ at: a.createdAt, kind: 'artifact' as const, record: a })),
+      ...latestArtifacts.value.map((a) => ({ at: a.createdAt, kind: 'artifact' as const, record: a })),
     ].sort((a, b) => a.at.localeCompare(b.at)),
   );
 

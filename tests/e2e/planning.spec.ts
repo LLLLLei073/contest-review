@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { acceptConfirm } from './helpers/confirm';
+import { route } from './helpers/navigate';
+import { toggleTheme } from './helpers/theme';
 import { Store } from '../../server/store';
 test('offline-capable learning path and budget plan preview, apply, replace and revert preserve today', async ({
   page,
@@ -35,7 +37,7 @@ test('offline-capable learning path and budget plan preview, apply, replace and 
   await page.getByRole('button', { name: '恢复此备份' }).click();
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('planning_browser');
-  await page.goto(base + 'classic');
+  await page.goto(route(info.project.name === 'pages', '/classic'));
   // 今日题单为异步渲染，落定后再记录基线，否则会捕获到空列表。
   await expect
     .poll(() => page.locator('.daily-panel').nth(1).locator('.daily-task strong').count())
@@ -77,7 +79,7 @@ test('offline-capable learning path and budget plan preview, apply, replace and 
   await expect(page.locator('.path-steps>li')).toHaveCount(2);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole('button', { name: '切换为深色模式' }).click();
+  await toggleTheme(page);
   await page.screenshot({ path: info.outputPath('learning-path-dark-mobile.png'), fullPage: true });
 });
 
@@ -149,7 +151,7 @@ test('contest performance observations surface in the plan workspace and upsolve
   await page.getByRole('button', { name: '恢复此备份' }).click();
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('perf_planner');
-  await page.goto(base + 'classic');
+  await page.goto(route(info.project.name === 'pages', '/classic'));
   await page.getByRole('button', { name: '计划', exact: true }).click();
   const perf = page.locator('.planning-performance');
   await expect(perf.locator('summary')).toContainText('赛时表现观察');

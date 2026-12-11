@@ -2,7 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { Search, ArrowUpRight, X } from 'lucide-vue-next';
-import { navigation, quickActions } from '../navigation';
+import { navigation, pageEntries } from '../navigation';
+import { commands, runCommand } from '../agent/commands';
 import { api } from '../api';
 
 interface PaletteItem {
@@ -11,6 +12,8 @@ interface PaletteItem {
   caption: string;
   to: string;
   group: string;
+  /** 命令 id：命中时直接调用同一个 runXxx()。 */
+  command?: string;
 }
 
 const router = useRouter();
@@ -18,8 +21,19 @@ const dialog = ref<HTMLDialogElement>();
 const search = ref<HTMLInputElement>();
 const query = ref('');
 const selected = ref(0);
+const openState = ref(false);
 let returnFocus: HTMLElement | null = null;
-const commands = [...navigation, ...quickActions];
+// 静态入口：底部导航三项 + 命令注册表；两者都指向同一套 runXxx()。
+const commands2: { label: string; caption?: string; to: string; command?: string }[] = [
+  ...navigation.map((item) => ({ label: item.label, caption: '常驻入口', to: item.to })),
+  ...pageEntries.map((item) => ({ label: item.label, caption: '页面', to: item.to })),
+  ...commands.map((command) => ({
+    label: command.label,
+    caption: command.caption,
+    to: '#command:' + command.id,
+    command: command.id,
+  })),
+];
 // 动态结果：题目与知识点（输入防抖 250ms 后检索，随输随搜）。
 const problemMatches = ref<{ key: string; name: string; rating: number | null }[]>([]);
 const knowledgeMatches = ref<{ id: string; title: string; excerpt: string }[]>([]);
@@ -28,12 +42,19 @@ let searchSerial = 0;
 
 const matches = computed<PaletteItem[]>(() => {
   const q = query.value.trim().toLocaleLowerCase();
-  const statics: PaletteItem[] = commands
-    .filter((item) => `${item.label} ${item.caption}`.toLocaleLowerCase().includes(q))
+  const statics: PaletteItem[] = commands2
+    .filter((item) => `${item.label} ${item.caption ?? ''}`.toLocaleLowerCase().includes(q))
     .sort(
       (a, b) => Number(b.label.includes(query.value.trim())) - Number(a.label.includes(query.value.trim())),
     )
-    .map((item) => ({ id: item.to, label: item.label, caption: item.caption, to: item.to, group: '页面与操作' }));
+    .map((item) => ({
+      id: item.to,
+      label: item.label,
+      caption: item.caption ?? '',
+      to: item.to,
+      group: '页面与操作',
+      command: 'command' in item ? item.command : undefined,
+    }));
   return [
     ...statics,
     ...problemMatches.value.map((p) => ({
@@ -99,20 +120,32 @@ async function open() {
   returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   query.value = '';
   selected.value = 0;
+  openState.value = true;
   dialog.value?.showModal();
   await nextTick();
   search.value?.focus();
 }
 function close() {
+  openState.value = false;
   dialog.value?.close();
 }
 function restoreFocus() {
+  // Esc 触发原生 close 事件时面板已关闭，要复位打开态，
+  // 否则隐藏的结果按钮会留在 DOM 里。
+  // 但 close 事件是异步派发的：若此刻面板已被重新打开，则不能复位，
+  // 否则第二次打开会拿不到结果列表。
+  if (!dialog.value?.open) openState.value = false;
   returnFocus?.isConnected && returnFocus.focus();
 }
 async function choose(index: number) {
   const item = matches.value[index];
   if (!item) return;
   close();
+  if (item.command) {
+    // 命令：调用注册表里的同一个 runXxx()，与卡片 CTA 完全一致。
+    await runCommand(item.command);
+    return;
+  }
   await router.push(item.to);
 }
 function navigate(event: KeyboardEvent) {
@@ -151,16 +184,10 @@ onBeforeUnmount(() => {
   clearTimeout(searchTimer);
   close();
 });
+// 顶部触发器已移除，⌘K 与详情页「更多」共用同一个打开入口。
+defineExpose({ open });
 </script>
 <template>
-  <button
-    class="command-trigger"
-    aria-label="打开快捷操作"
-    aria-keyshortcuts="Control+k Meta+k"
-    @click="open"
-  >
-    <Search :size="16" /><span>快捷操作</span><kbd>⌘ / Ctrl K</kbd>
-  </button>
   <Teleport to="body">
     <dialog
       ref="dialog"
@@ -173,64 +200,52 @@ onBeforeUnmount(() => {
         }
       "
     >
-      <header>
-        <h2 id="command-title">想从哪里继续？</h2>
-        <button class="icon-button" aria-label="关闭快捷操作" @click="close"><X :size="18" /></button>
-      </header>
-      <div class="command-search">
-        <Search :size="19" /><input
-          ref="search"
-          v-model="query"
-          aria-label="搜索页面、题目与知识点"
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded="true"
-          aria-controls="command-results"
-          :aria-activedescendant="matches.length ? `command-${selected}` : undefined"
-          placeholder="搜索题目、知识点、页面入口…"
-          @keydown="navigate"
-        />
-      </div>
-      <div id="command-results" class="command-results" role="listbox" aria-label="搜索结果">
-        <template v-for="group in grouped" :key="group.name">
-          <p class="command-group" role="presentation">{{ group.name }}</p>
-          <button
-            v-for="{ item, index } in group.items"
-            :id="`command-${index}`"
-            :key="item.id"
-            role="option"
-            :aria-selected="index === selected"
-            tabindex="-1"
-            @mousemove="selected = index"
-            @click="choose(index)"
-          >
-            <span
-              ><strong>{{ item.label }}</strong
-              ><small>{{ item.caption }}</small></span
-            ><ArrowUpRight :size="17" />
-          </button>
-        </template>
-        <p v-if="!matches.length" class="quiet-empty" role="status">没有匹配的结果，试试题号、算法名或页面名。</p>
-      </div>
-      <footer><span>↑ ↓ 选择 · Enter 打开</span><span>Esc 关闭</span></footer>
+      <template v-if="openState">
+        <header>
+          <h2 id="command-title">想从哪里继续？</h2>
+          <button class="icon-button" aria-label="关闭快捷操作" @click="close"><X :size="18" /></button>
+        </header>
+        <div class="command-search">
+          <Search :size="19" /><input
+            ref="search"
+            v-model="query"
+            aria-label="搜索页面、题目与知识点"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="true"
+            :aria-controls="openState ? 'command-results' : undefined"
+            :aria-activedescendant="matches.length ? `command-${selected}` : undefined"
+            placeholder="搜索题目、知识点、页面入口…"
+            @keydown="navigate"
+          />
+        </div>
+        <div id="command-results" class="command-results" role="listbox" aria-label="搜索结果">
+          <template v-for="group in grouped" :key="group.name">
+            <p class="command-group" role="presentation">{{ group.name }}</p>
+            <button
+              v-for="{ item, index } in group.items"
+              :id="`command-${index}`"
+              :key="item.id"
+              role="option"
+              :aria-selected="index === selected"
+              tabindex="-1"
+              @mousemove="selected = index"
+              @click="choose(index)"
+            >
+              <span
+                ><strong>{{ item.label }}</strong
+                ><small>{{ item.caption }}</small></span
+              ><ArrowUpRight :size="17" />
+            </button>
+          </template>
+          <p v-if="!matches.length" class="quiet-empty" role="status">没有匹配的结果，试试题号、算法名或页面名。</p>
+        </div>
+        <footer><span>↑ ↓ 选择 · Enter 打开</span><span>Esc 关闭</span></footer>
+      </template>
     </dialog>
   </Teleport>
 </template>
 <style scoped>
-.command-trigger {
-  gap: 9px;
-  color: var(--muted);
-  padding: 8px 11px;
-  background: var(--canvas);
-}
-kbd {
-  font:
-    10px 'Consolas',
-    monospace;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 3px 5px;
-}
 .command-palette {
   width: min(560px, calc(100vw - 32px));
   max-height: min(600px, 80dvh);
@@ -243,7 +258,7 @@ kbd {
   box-shadow: 0 28px 90px var(--shadow-color);
 }
 .command-palette::backdrop {
-  background: #09142180;
+  background: var(--shadow-color);
   backdrop-filter: blur(4px);
 }
 header {
@@ -306,14 +321,5 @@ footer {
   justify-content: space-between;
   color: var(--muted);
   font-size: 11px;
-}
-@media (max-width: 650px) {
-  .command-trigger span,
-  kbd {
-    display: none;
-  }
-  .command-trigger {
-    padding: 8px;
-  }
 }
 </style>

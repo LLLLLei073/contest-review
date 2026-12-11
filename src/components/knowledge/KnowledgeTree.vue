@@ -238,6 +238,7 @@ defineExpose({ redraw });
   <div class="skill-tree" aria-label="算法技能树">
     <div class="skill-tree-head panel">
       <div>
+        
         <h2>算法技能树</h2>
         <p class="small subtle">
           通关 = 同一知识点独立做对 3 道不同题目。每个知识点标明前置与后续，沿依赖链逐层推进。
@@ -289,6 +290,7 @@ defineExpose({ redraw });
         </svg>
         <div v-for="row in rows" :key="row.level" class="skill-level-row">
           <div class="skill-level-label">
+            
             <span class="skill-level-name">{{ LEVEL_LABELS[row.level] ?? '进阶专题' }}</span>
           </div>
           <div class="skill-level-cards">

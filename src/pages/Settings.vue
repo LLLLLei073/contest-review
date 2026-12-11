@@ -23,6 +23,8 @@ import {
 } from '../api';
 import type { XcpcCandidate } from '../../shared/xcpc';
 import type { SyncJob } from '../../shared/domain';
+import { appearance, toggleAppearance } from '../composables/useAppearance';
+import { growth } from '../growth';
 const savedSection = sessionStorage.getItem('contest-review:settings-section');
 const savedPlatform = sessionStorage.getItem('contest-review:account-platform');
 const settingsSection = useSection(
@@ -330,11 +332,21 @@ async function sync(mode = 'incremental', resume = false) {
   <div class="page-head">
     <div>
       <h1>设置与数据</h1>
-      <p>连接你的训练记录，妥善保存每一次思考。</p>
+      <p>浏览器存储 · 定期导出备份</p>
     </div>
     <span class="date-chip"><ShieldCheck :size="16" />本地优先</span>
   </div>
   <div v-if="error" class="alert error" role="alert">{{ error }}</div>
+  <div class="settings-summary">
+    <button
+      class="appearance-toggle"
+      :aria-label="appearance === 'light' ? '切换为深色模式' : '切换为明亮模式'"
+      @click="toggleAppearance"
+    >
+      {{ appearance === 'light' ? '切换深色模式' : '切换明亮模式' }}
+    </button>
+    <span v-if="growth" class="small subtle">Lv.{{ growth.level }} · {{ growth.xp }} EXP</span>
+  </div>
   <p v-if="recentChecks" class="alert" role="status">正在核对近期提交，完成后即可切换账号。</p>
   <div v-if="browserMode" class="alert">
     在线版的数据保存在当前浏览器中，不会上传到
@@ -835,7 +847,7 @@ async function sync(mode = 'incremental', resume = false) {
           </template>
         </section>
       </div>
-      <aside class="settings-note">
+      <section class="settings-note">
         <ShieldCheck :size="30" />
         <h2>让记录留在自己手里。</h2>
         <p>
@@ -854,7 +866,7 @@ async function sync(mode = 'incremental', resume = false) {
         </ul>
         <h3>需要你留下什么？</h3>
         <p>当时的思路、真正的错因、解法与代码。通过评测之后，仍值得再独立做一次。</p>
-      </aside>
+      </section>
     </div>
   </div>
 </template>

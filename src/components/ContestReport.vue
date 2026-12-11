@@ -122,6 +122,7 @@ const downloadCard = () =>
     <template v-if="current">
       <div :key="current.session.key" class="report-score">
         <div>
+          <p class="subtle small report-scope">{{ labels[current.session.type] }} · CF 表现分</p>
           <div class="score-value">
             {{
               current.performanceRating.bound === 'upper'

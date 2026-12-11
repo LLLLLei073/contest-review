@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { toggleTheme } from './helpers/theme';
 import { acceptConfirm } from './helpers/confirm';
 import { Store } from '../../server/store';
 import { mockCodeforces } from '../browser-fixture';
@@ -43,6 +44,7 @@ test('all workbench pages fit three viewports', async ({ page }, info) => {
     '/statistics',
     '/knowledge',
     '/growth',
+    '/my',
     '/settings',
   ];
   for (const [index, route] of routes.entries()) {
@@ -52,10 +54,7 @@ test('all workbench pages fit three viewports', async ({ page }, info) => {
       await page.setViewportSize({ width, height: 960 });
       for (const theme of ['light', 'dark']) {
         const html = page.locator('html');
-        if ((await html.getAttribute('data-theme')) !== theme)
-          await page
-            .getByRole('button', { name: theme === 'light' ? '切换为明亮模式' : '切换为深色模式' })
-            .click();
+        if ((await html.getAttribute('data-theme')) !== theme) await toggleTheme(page);
         await expect
           .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth), {
             message: `${route} ${width} ${theme} must not overflow`,

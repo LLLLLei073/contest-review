@@ -363,7 +363,7 @@ onBeforeRouteLeave(() => !dirty.value || confirmDialog('比赛复盘尚未保存
   <div class="page-head">
     <div>
       <h1>比赛复盘</h1>
-      <p>不只看最后的排名，也看每一个决策。</p>
+      <p>留下思路，也留下证据。</p>
     </div>
     <div class="button-row">
       <span class="date-chip"><Flag :size="16" />{{ rows.length }} 场关联比赛</span>
@@ -416,24 +416,20 @@ onBeforeRouteLeave(() => !dirty.value || confirmDialog('比赛复盘尚未保存
           :page-count="pageCount"
         />
         <div class="contest-list-results">
-          <div v-if="loading && !filtered.length" class="empty-state" role="status">
-            <Flag :size="28" />
-            <h3>正在读取比赛记录…</h3>
-            <p>读取完成后可按平台、年份和参赛类型筛选。</p>
-          </div>
-          <div v-else-if="!filtered.length" class="empty-state">
-            <Flag :size="28" />
-            <h3>{{ rows.length ? '没有符合条件的比赛' : '还没有关联比赛' }}</h3>
-            <p>{{ rows.length ? '试试其他年份、平台或关键词。' : '同步提交记录后，比赛会自动归集。' }}</p>
-          </div>
-          <button
-            v-for="c in pageRows"
-            :key="c.key"
-            class="contest-item"
-            :class="{ selected: selected?.key === c.key }"
-            :aria-pressed="selected?.key === c.key"
-            @click="choose(c)"
-          >
+          <p v-if="loading && !filtered.length" class="quiet-empty" role="status">
+            正在读取比赛记录…
+          </p>
+            <p v-else-if="!filtered.length" class="quiet-empty">
+              {{ rows.length ? '没有符合条件的比赛' : '还没有关联比赛' }}
+            </p>
+            <button
+              v-for="c in pageRows"
+              :key="c.key"
+              class="contest-item"
+              :class="{ selected: selected?.key === c.key }"
+              :aria-pressed="selected?.key === c.key"
+              @click="choose(c)"
+            >
             <div class="contest-meta">
               <span>{{
                 c.source === 'cf' ? 'CF #' + c.id : c.source === 'atcoder' ? 'AtCoder' : 'XCPC'
@@ -516,6 +512,7 @@ onBeforeRouteLeave(() => !dirty.value || confirmDialog('比赛复盘尚未保存
             </div>
             <div class="section-head">
               <div>
+                
                 <h2 tabindex="-1">{{ selected.name }}</h2>
               </div>
               <button

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue';
 import { useSpringValues } from '../../motion';
+import { appearance } from '../../composables/useAppearance';
 
 export interface RadarSeries {
   name: string;
@@ -26,9 +27,16 @@ const props = withDefaults(
   { max: 100, labels: false, ariaLabel: '雷达图', tooltip: undefined, variant: 'page' },
 );
 
-const palette = ['#3f6ff0', '#f59e0b', '#ef5b5b', '#12a594'];
+// 四色系列改读 CSS 变量，深浅主题自动切换；SSR/预渲染无 document 时退回 var() 引用。
+// 读取 appearance 是为了在主题切换后重新解析。
+const cssVar = (name: string): string => {
+  void appearance.value;
+  if (typeof document === 'undefined') return `var(${name})`;
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || `var(${name})`;
+};
+const palette = computed(() => ['--zone-1', '--zone-2', '--zone-3', '--zone-4'].map((name) => cssVar(name)));
 const colorOf = (index: number, series: RadarSeries) =>
-  series.color ?? (props.series.length > 1 ? palette[index % palette.length] : 'var(--accent)');
+  series.color ?? (props.series.length > 1 ? palette.value[index % palette.value.length] : 'var(--accent)');
 const visible = computed(() => props.series.filter((s) => !s.hidden));
 const axisCount = computed(() => Math.max(props.axes.length, 1));
 // 所有系列的数值扁平化后驱动同一组弹簧，从 0 动画到目标值；新增或删除系列会改变

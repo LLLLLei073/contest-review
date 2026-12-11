@@ -23,7 +23,7 @@ watch(
 );
 </script>
 <template>
-  <dialog ref="dialog" class="memory-drawer" aria-labelledby="memory-title" @close="open = false">
+  <dialog v-if="open" ref="dialog" class="memory-drawer" aria-labelledby="memory-title" @close="open = false">
     <div class="section-head">
       <h2 id="memory-title">记忆与偏好</h2>
       <button class="small-button" @click="open = false">关闭记忆面板</button>
@@ -68,7 +68,7 @@ watch(
   overflow: auto;
 }
 .memory-drawer::backdrop {
-  background: #101a2b66;
+  background: var(--shadow-color);
 }
 .memory-drawer > label {
   display: block;

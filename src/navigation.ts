@@ -1,57 +1,23 @@
-import {
-  LayoutDashboard,
-  Library,
-  Flag,
-  Swords,
-  Radar,
-  BookOpen,
-  Orbit,
-  MessageCircle,
-  Settings2,
-} from 'lucide-vue-next';
-
+// 底部导航的三个常驻入口。图标为自绘标记的 key（src/brand/marks.ts），
+// 不使用图标包组件，保持 1.5px 线条笔形一致。
 export const navigation = [
-  {
-    to: '/',
-    label: '智能对话',
-    icon: MessageCircle,
-    group: '训练',
-    caption: '星澪按需调度数据、制定计划',
-  },
-  {
-    to: '/classic',
-    label: '今日训练',
-    icon: LayoutDashboard,
-    group: '训练',
-    caption: '题单、周目标与未来计划',
-  },
-  { to: '/problems', label: '错题库', icon: Library, group: '训练', caption: '查找题目、记录思路与重做' },
-  { to: '/contests', label: '比赛复盘', icon: Flag, group: '训练', caption: '比赛报告、赛后补题与模拟赛' },
-  { to: '/battle', label: '连战', icon: Swords, group: '训练', caption: '任意主题一题接一题，自动生成战报' },
-  {
-    to: '/insights',
-    label: '数据中心',
-    icon: Radar,
-    group: '分析',
-    caption: '平台成绩、能力雷达、训练统计与月报',
-  },
-  { to: '/knowledge', label: '知识中心', icon: BookOpen, group: '分析', caption: '算法知识、个人经验与图谱' },
-  { to: '/growth', label: '成长收藏', icon: Orbit, group: '个人', caption: '学习里程碑与外观收藏' },
-  {
-    to: '/settings',
-    label: '设置与数据',
-    icon: Settings2,
-    group: '设置',
-    caption: '账号、同步、备份与 AI 配置',
-  },
+  { to: '/', label: 'Sig', icon: 'sig' },
+  { to: '/battle', label: '开练', icon: 'battle' },
+  { to: '/my', label: '我的', icon: 'me' },
 ];
 
-export const quickActions = [
-  { to: '/battle', label: '开始主题连战', caption: '输入任意主题（如线段树），一题接一题' },
-  { to: '/?view=plan', label: '计划工作台', caption: '学习方向、未来计划、长期计划与历史，一站完成' },
-  { to: '/problems?due=yes', label: '查看到期复习', caption: '优先处理积压的复习任务' },
-  { to: '/contests?view=upsolve', label: '打开赛后补题', caption: '继续完成比赛留下的题目' },
-  { to: '/statistics?view=monthly', label: '查看月度报告', caption: '回顾训练变化和证据' },
-  { to: '/settings?view=sync', label: '查看同步状态', caption: '检查提交同步与数据健康' },
-  { to: '/settings?view=backup', label: '备份与恢复', caption: '保存一份完整的学习记录' },
+/**
+ * 详情页入口：没有常驻导航，只能由 ⌘K 或工具卡片进入。
+ * 它们不是「常驻入口」，不计入底部三项。
+ */
+export const pageEntries = [
+  { to: '/classic', label: '今日训练' },
+  { to: '/problems', label: '错题库' },
+  { to: '/contests', label: '比赛复盘' },
+  { to: '/knowledge', label: '知识中心' },
+  { to: '/growth', label: '成长收藏' },
+  { to: '/statistics', label: '训练统计' },
+  { to: '/settings', label: '设置与数据' },
+  // 记忆与偏好是首页的能力，不再占用首屏按钮位，改为工具化入口。
+  { to: '/?memory=1', label: '记忆与偏好' },
 ];

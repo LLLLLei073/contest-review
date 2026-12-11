@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import type { MonthlyReportPayload } from '../../../shared/agent-tools';
 import type { MonthlyAlgorithmReport } from '../../../shared/monthly-report';
+import Metric from '../../components/Metric.vue';
 
 type ChangeKey = keyof MonthlyAlgorithmReport['comparison']['changes'];
 
@@ -22,12 +23,12 @@ const changeText = (key: ChangeKey) => {
 <template>
   <div v-if="report" class="agent-card-body">
     <div class="agent-stats">
-      <div class="agent-stat"><small>尝试</small><strong>{{ metrics?.attempted ?? 0 }}</strong></div>
-      <div class="agent-stat"><small>AC</small><strong>{{ metrics?.accepted ?? 0 }}</strong></div>
-      <div class="agent-stat"><small>首次通过</small><strong>{{ metrics?.firstAccepted ?? 0 }}</strong></div>
-      <div class="agent-stat"><small>提交</small><strong>{{ metrics?.submissions ?? 0 }}</strong></div>
-      <div class="agent-stat"><small>活跃天数</small><strong>{{ metrics?.activeDays ?? 0 }}</strong></div>
-      <div class="agent-stat"><small>比赛</small><strong>{{ metrics?.contests ?? 0 }}</strong></div>
+      <Metric label="尝试" :value="metrics?.attempted ?? 0" />
+      <Metric label="AC" :value="metrics?.accepted ?? 0" />
+      <Metric label="首次通过" :value="metrics?.firstAccepted ?? 0" />
+      <Metric label="提交" :value="metrics?.submissions ?? 0" />
+      <Metric label="活跃天数" :value="metrics?.activeDays ?? 0" />
+      <Metric label="比赛" :value="metrics?.contests ?? 0" />
     </div>
 
     <section v-if="report.comparison.hasBaseline" aria-label="与上月对比">

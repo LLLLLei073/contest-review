@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
+
+import { toggleTheme } from './helpers/theme';import { test, expect, type Page } from '@playwright/test';
 import { acceptConfirm } from './helpers/confirm';
 import { forceClassicHome } from './helpers/classic';
 import { Store } from '../../server/store';
@@ -110,7 +111,7 @@ test('battle automatically advances verified AC, evaluates without leaving the t
   await expect(page.getByRole('button', { name: '开始连战', exact: true })).toBeVisible();
   // fixture 未配置 AI：归档中显示可读提示而不是报错崩溃
   await expect(page.locator('.battle-archive')).toContainText('尚未生成 AI 总结');
-  await page.getByRole('button', { name: '切换为深色模式' }).click();
+  await toggleTheme(page);
   await page.screenshot({ path: info.outputPath('battle-dark-ended.png'), fullPage: true });
   expect(errors).toEqual([]);
 });
@@ -129,7 +130,7 @@ test('battle entry chooses the knowledge card, starts an isolated round and hand
   await page.getByRole('link', { name: '开始连战 →', exact: true }).click();
   await expect(page.getByLabel('连战知识点')).toHaveValue('dp');
   await page.getByRole('button', { name: '开始连战', exact: true }).click();
-  await expect(page.locator('.battle-current .eyebrow')).toContainText('动态规划');
+  await expect(page.locator('.battle-current .battle-meta')).toContainText('动态规划');
   await page.getByText('题库与难度', { exact: true }).click();
   await page.getByLabel('最低难度', { exact: true }).fill('2000');
   await page.getByLabel('最高难度', { exact: true }).fill('2200');

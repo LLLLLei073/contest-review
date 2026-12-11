@@ -20,6 +20,7 @@ const expected = computed(() =>
 </script>
 <template>
   <section class="panel side-card">
+    
     <h2>理解，需要再验证</h2>
     <div class="stage-track">
       <span v-for="n in 5" :key="n" :class="{ done: n <= review.stage }">{{

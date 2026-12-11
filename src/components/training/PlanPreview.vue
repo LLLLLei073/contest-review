@@ -17,6 +17,7 @@ const status = { preview: '待确认', applied: '已采纳', reverted: '已撤�
   <section class="panel plan-preview" aria-labelledby="plan-preview-title">
     <div class="section-head">
       <div>
+        
         <h2 id="plan-preview-title">{{ decision.request.date }} · 计划预览</h2>
       </div>
       <span class="badge">{{ status[decision.status] }}</span>
@@ -120,7 +121,7 @@ const status = { preview: '待确认', applied: '已采纳', reverted: '已撤�
 }
 .plan-budget small,
 .plan-budget > span {
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 400;
   color: var(--muted);
 }
@@ -139,11 +140,11 @@ const status = { preview: '待确认', applied: '已采纳', reverted: '已撤�
 }
 .planned-tasks > li > div:first-child > span:last-child {
   margin-left: auto;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .planned-tasks p {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.7;
   color: var(--muted);
 }
@@ -155,7 +156,7 @@ const status = { preview: '待确认', applied: '已采纳', reverted: '已撤�
   margin-top: 24px;
 }
 .plan-preview details {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.8;
   margin: 14px 0;
 }

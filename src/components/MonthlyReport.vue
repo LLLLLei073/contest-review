@@ -114,6 +114,7 @@ onBeforeUnmount(() => {
   <section class="panel monthly-report" aria-label="月度算法报告" :aria-busy="loading">
     <div class="section-head">
       <div>
+        
         <h2 tabindex="-1">月度算法报告</h2>
         <p>按北京时间统计；当月报告截至当前，综合考量有据可查。</p>
       </div>
@@ -352,14 +353,14 @@ onBeforeUnmount(() => {
 }
 .monthly-bar {
   height: 7px;
-  background: #8882;
+  background: var(--surface-raised);
   border-radius: 8px;
   overflow: hidden;
 }
 .monthly-bar span {
   display: block;
   height: 100%;
-  background: var(--accent, #bd553b);
+  background: var(--highlight);
 }
 .monthly-contest,
 .monthly-finding,

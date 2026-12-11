@@ -115,12 +115,14 @@ test('agent home shows real cards without waiting for the model, and degrades to
   await restoreBackup(page, pages);
 
   await page.goto(pages ? './#/' : '/');
-  await expect(page.getByRole('heading', { name: '智能对话' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
   // 首屏卡片来自真实数据（直调工具），不依赖模型回复。
   await expect(page.locator('.agent-card').first()).toBeVisible();
   await expect(page.locator('.agent-card').first()).toContainText('今日题单');
   await page.screenshot({ path: info.outputPath('agent-home-desktop.png'), fullPage: true });
-  // 快捷指令入口随会话左栏一起拆除，下一个提交改由 ⌘K 命令提供。
+  // 示例话术是纯文字，点按只填充输入框，不直接触发工具。
+  await page.getByTestId('home-suggestion-2').click();
+  await expect(page.getByLabel('发送给星澪的消息')).toHaveValue('把到期的题排出来');
   // 与模型对话仍然可用。
   await page.getByLabel('发送给星澪的消息').fill('我的学习进度如何？');
   await page.getByRole('button', { name: '发送', exact: true }).click();

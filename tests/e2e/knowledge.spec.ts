@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { prepare, target } from './helpers/knowledge';
+import { toggleTheme } from './helpers/theme';
 
 test('knowledge filters include personal associations and preserve the reading context', async ({
   page,
@@ -84,9 +85,9 @@ test('knowledge reading connects lessons, practice and exact experience sources'
     .toBe(true);
   await page.screenshot({ path: info.outputPath('knowledge-mobile.png'), fullPage: true });
   await page.screenshot({ path: info.outputPath('knowledge-mobile-viewport.png') });
-  await page.getByRole('button', { name: '切换为深色模式', exact: true }).click();
+  await toggleTheme(page);
   await page.screenshot({ path: info.outputPath('knowledge-dark.png'), fullPage: true });
-  await page.getByRole('button', { name: '切换为明亮模式', exact: true }).click();
+  await toggleTheme(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('navigation', { name: '知识目录' }).locator('a[href*="card=simulation"]').click();
   await expect(article.getByRole('heading', { name: '后续知识', exact: true })).toBeVisible();

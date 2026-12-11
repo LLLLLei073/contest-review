@@ -17,6 +17,7 @@ const state = (id: string) => props.tracing.states.find((s) => s.skillId === id)
   <section class="panel path-panel" aria-labelledby="learning-path-title">
     <div class="section-head">
       <div>
+        
         <h2 id="learning-path-title">从基础走向目标</h2>
       </div>
       <span class="badge">{{ path.nodes.length }} 个节点</span>
@@ -132,7 +133,7 @@ const state = (id: string) => props.tracing.states.find((s) => s.skillId === id)
   border-top: 1px solid var(--line);
 }
 .path-number {
-  font-size: 13px;
+  font-size: var(--text-xs);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   padding-top: 4px;
@@ -152,7 +153,7 @@ const state = (id: string) => props.tracing.states.find((s) => s.skillId === id)
   font-weight: 650;
 }
 .path-content p {
-  font-size: 13px;
+  font-size: var(--text-base);
   line-height: 1.7;
   margin: 5px 0;
 }

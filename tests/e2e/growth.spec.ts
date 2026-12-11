@@ -50,9 +50,10 @@ test('historical growth, unlocks, equipment persistence, pagination, account iso
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await restore(page, pages);
+  // 成长反馈不再自动弹出：页面任何位置都不出现「历史成长已汇总」浮层。
   await expect(page.getByText('历史成长已汇总', { exact: true })).toHaveCount(0);
   await expect(page.locator('.growth-reward')).toHaveCount(0);
-  await page.goto(destination(pages, '/growth'));
+  await page.goto(pages ? './#/growth' : '/growth');
   await expect(page.locator('.growth-level')).toContainText('Lv.5');
   await expect(page.locator('.growth-level')).toContainText('1000 EXP');
   await expect(page.locator('.growth-event-list li')).toHaveCount(20);
@@ -69,9 +70,10 @@ test('historical growth, unlocks, equipment persistence, pagination, account iso
   await expect(page.locator('html')).toHaveAttribute('data-palette', 'gold');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-palette', 'gold');
-  await expect(page.locator('.growth-profile__art img')).toHaveCount(0);
-  await expect(page.locator('.growth-reward')).toHaveCount(0);
+  // 人设头像不再作为视觉资产：外观收藏仍在，但不再渲染伙伴形象。
+  await expect(page.locator('.growth-profile__art')).toHaveCount(0);
   await expect(page.locator('.companion')).toHaveCount(0);
+  await expect(page.locator('.growth-reward')).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('growth-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -108,7 +110,6 @@ test('workbench routes remain readable and contained at desktop and mobile, keyb
 }, info) => {
   const pages = info.project.name === 'pages';
   await restore(page, pages, 1);
-  await expect(page.locator('.growth-reward')).toHaveCount(0);
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     for (const path of ['/', '/problems', '/contests', '/statistics', '/knowledge', '/growth', '/settings']) {
@@ -123,11 +124,16 @@ test('workbench routes remain readable and contained at desktop and mobile, keyb
         await page.screenshot({ path: info.outputPath(`terminal-home-${width}.png`), fullPage: true });
     }
   }
-  await page.goto(destination(pages, '/growth'));
-  const checked = pages ? null : page.waitForResponse('**/api/training/recent');
-  await page.goto(destination(pages, '/classic'));
+  await page.goto(destination(pages, '/'));
+  // 常驻入口只剩底部三项：键盘可达并能跳到连战。
+  const tabBar = page.getByRole('navigation', { name: '底部导航' });
+  await tabBar.getByRole('link', { name: '开练' }).focus();
+  await expect(tabBar.getByRole('link', { name: '开练' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/battle/);
+  await expect(page.locator('main h1').first()).toBeVisible();
+  await page.goto(destination(pages, '/'));
   await expect(page.locator('.growth-hero')).toBeVisible();
-  if (checked) await checked;
   if (!pages) {
     await page.route('**/api/growth/history*', (r) =>
       r.fulfill({ status: 503, json: { error: '成长记录暂时不可用' } }),

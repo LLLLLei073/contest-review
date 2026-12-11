@@ -32,6 +32,8 @@ const history = computed(() =>
 );
 const historyCount = ref(10);
 const title = (id: string) => knowledgeCards.find((c) => c.id === id)?.title ?? id;
+const themeOf = (s: { skillId: string; custom?: { theme: string } | null }) =>
+  s.custom?.theme || title(s.skillId);
 const label = (value: string | null) =>
   ({
     independent: '独立完成',
@@ -41,8 +43,6 @@ const label = (value: string | null) =>
     accepted: '已 AC · 待评价',
     current: '进行中',
   })[value ?? 'accepted'];
-const themeOf = (s: { skillId: string; custom?: { theme: string } | null }) =>
-  s.custom?.theme || title(s.skillId);
 const recordStatus = (status: string) => battleStatusLabels[status] ?? status;
 const summaryBusy = ref('');
 let alive = true,
@@ -284,12 +284,12 @@ onBeforeUnmount(() => {
       <section class="panel battle-panel battle-current" aria-labelledby="battle-title">
         <div class="battle-heading">
           <div>
-            <span class="eyebrow"
-              >{{ themeOf(session) }} · {{ session.minimum }}–{{ session.maximum
+            <p class="battle-meta">
+              {{ themeOf(session) }} · {{ session.minimum }}–{{ session.maximum
               }}<template v-if="session.custom">
                 · 主题连战（知识点：{{ title(session.skillId) }}）</template
-              ></span
-            >
+              >
+            </p>
             <h2 id="battle-title">
               {{
                 session.status === 'ended'
@@ -524,6 +524,11 @@ onBeforeUnmount(() => {
 .battle-heading {
   justify-content: space-between;
 }
+.battle-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
 .battle-panel h2 {
   font-size: 18px;
   margin: 4px 0;
@@ -566,7 +571,7 @@ onBeforeUnmount(() => {
   margin-top: 4px;
 }
 .battle-notice {
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--accent);
 }
 .battle-empty {
@@ -606,7 +611,7 @@ onBeforeUnmount(() => {
 }
 .battle-summary summary {
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--accent);
 }
 .battle-summary p {
@@ -634,7 +639,7 @@ onBeforeUnmount(() => {
 }
 .battle-panel summary {
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 @media (max-width: 650px) {
   .battle-panel {

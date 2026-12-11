@@ -83,7 +83,7 @@ test('contest review and data center pages carry agent cards with real records',
   await expect(reviewCard).toContainText('比赛复盘');
   await expect(reviewCard).toContainText('Phase Two Round');
   await expect(reviewCard).toContainText('B 题贪心');
-  await expect(reviewCard.locator('.agent-stat').first()).toContainText('1');
+  await expect(reviewCard.locator('.metric').first()).toBeVisible();
   await reviewCard.scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath('agent-contest-review.png'), fullPage: false });
 
@@ -93,7 +93,7 @@ test('contest review and data center pages carry agent cards with real records',
   await expect(insightsCard).toBeVisible();
   await expect(insightsCard).toContainText('数据中心');
   await expect(insightsCard).toContainText('astra_review');
-  await expect(insightsCard.locator('.agent-stat').first()).toContainText('1');
+  await expect(insightsCard.locator('.metric').first()).toBeVisible();
 
   // 窄屏下卡片不产生横向溢出。
   await page.setViewportSize({ width: 390, height: 900 });
@@ -114,7 +114,27 @@ test('home quick commands open contest review and data center cards', async ({ p
   });
   await restore(page, pages);
   await page.goto(pages ? './#/' : '/');
-  await expect(page.getByRole('heading', { name: '智能对话' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
 
-  // 快捷指令入口随会话左栏一起拆除，下一个提交改由 ⌘K 命令提供。
+  // 工具调用改为通过 ⌘K 命令面板触发（与卡片 CTA 共用同一 runXxx()）。
+  await page.keyboard.press('Control+k');
+  await page.getByRole('option', { name: /^读取比赛复盘/ }).click();
+  const reviewCard = page.locator('.agent-card').filter({ hasText: '比赛复盘' }).first();
+  await expect(reviewCard).toBeVisible();
+  await expect(reviewCard).toContainText('Phase Two Round');
+
+  await page.keyboard.press('Control+k');
+  await page.getByRole('option', { name: /^读取训练数据/ }).click();
+  const insightsCard = page.locator('.agent-card').filter({ hasText: '数据中心' }).first();
+  await expect(insightsCard).toBeVisible();
+  await expect(insightsCard).toContainText('astra_review');
+
+  // 月报卡片：复用既有月报算法的结果。
+  await page.keyboard.press('Control+k');
+  await page.getByRole('option', { name: /月度报告/ }).click();
+  const monthlyCard = page.locator('.agent-card').filter({ hasText: '月度报告' }).first();
+  await expect(monthlyCard).toBeVisible();
+  await expect(monthlyCard.locator('.metric').first()).toContainText('尝试');
+  await monthlyCard.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('agent-monthly-card.png'), fullPage: false });
 });

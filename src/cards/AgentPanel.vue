@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { api } from '../api';
-import CardHost from './CardHost.vue';
+import AgentCard from './AgentCard.vue';
 import type { AgentRecord } from '../../shared/agent-domain';
 
 type Artifact = Extract<AgentRecord, { kind: 'artifact' }>;
@@ -58,7 +58,7 @@ watch(
   <!-- Agent 视角放在经典页面之后：不改变既有页面的布局与首屏位置。 -->
   <section v-if="agentReady" class="agent-view-panel">
     <p v-if="loading" class="subtle small" role="status">星澪正在读取真实记录…</p>
-    <CardHost v-else-if="artifact" :artifact="artifact" :compact="compact" />
+    <AgentCard v-else-if="artifact" :artifact="artifact" :compact="compact" />
     <p v-else-if="error" class="subtle small">{{ error }}</p>
     <RouterLink class="subtle small" to="/">在对话中继续 →</RouterLink>
   </section>

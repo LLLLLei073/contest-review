@@ -561,6 +561,7 @@ watch(owner, () => {
 <template>
   <div class="page-head">
     <div>
+      
       <h1>知识中心</h1>
       <RouterLink class="astra-context-link" to="/">与星澪讨论知识</RouterLink>
       <p class="subtle">从算法原理出发，连接自己的复盘，再用练习验证。</p>
@@ -594,6 +595,7 @@ watch(owner, () => {
     <div class="panel knowledge-discovery">
       <div class="knowledge-overview">
         <div>
+          
           <h2>知识与经验库</h2>
         </div>
         <p>
@@ -662,6 +664,7 @@ watch(owner, () => {
     <section class="knowledge-mine learning-stack" aria-label="我的沉淀">
       <div class="experience-heading">
         <div>
+          
           <h2>我的沉淀</h2>
           <p class="small subtle">
             经验卡来自题目复盘，模板是你自写的代码与思路；确认或审核通过后进入检索，星澪回答时直接引用。
@@ -1082,7 +1085,7 @@ watch(owner, () => {
   font-weight: 600;
 }
 .result-excerpt {
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
   line-height: 1.8;
   white-space: pre-wrap;

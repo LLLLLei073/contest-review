@@ -126,6 +126,7 @@ watch(
       </p>
       <div class="report-score">
         <div>
+          
           <div class="score-value">{{ report.official?.performance ?? '—' }}</div>
           <strong>AtCoder 官方 Performance</strong>
           <p v-if="report.official?.performance == null" class="performance-method">
@@ -180,6 +181,7 @@ watch(
       <h3>下一场的行动建议</h3>
       <p v-if="!report.advice.length" class="subtle">目前没有足够证据触发具体建议。</p>
       <article v-for="(item, i) in report.advice" :key="i" class="advice-card">
+        
         <p>
           <strong>{{ item.evidence }}</strong>
         </p>

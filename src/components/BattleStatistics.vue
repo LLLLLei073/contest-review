@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, onBeforeUnmount } from 'vue';
 import { api, settings, dataRevision, battleStatusLabels } from '../api';
+import Metric from './Metric.vue';
 import type { InsightsPayload } from '../../shared/insights';
 const insights = ref<InsightsPayload>();
 const error = ref('');
@@ -29,22 +30,10 @@ onBeforeUnmount(() => {
       <RouterLink to="/battle" class="text-link">进入连战 →</RouterLink>
     </div>
     <div class="metrics insight-metrics battle-metrics">
-      <div class="metric">
-        <small>连战场次</small>
-        <strong>{{ insights.battles.total }}</strong>
-      </div>
-      <div class="metric">
-        <small>连战题目</small>
-        <strong>{{ insights.battles.totalProblems }}</strong>
-      </div>
-      <div class="metric">
-        <small>连战 AC</small>
-        <strong>{{ insights.battles.solvedProblems }}</strong>
-      </div>
-      <div class="metric">
-        <small>累计耗时</small>
-        <strong>{{ insights.battles.totalMinutes }} 分</strong>
-      </div>
+      <Metric label="连战场次" :value="insights.battles.total" />
+      <Metric label="连战题目" :value="insights.battles.totalProblems" />
+      <Metric label="连战 AC" :value="insights.battles.solvedProblems" />
+      <Metric label="累计耗时" :value="insights.battles.totalMinutes" unit="分" />
     </div>
     <ol class="battle-briefs">
       <li v-for="b in insights.battles.recent" :key="b.id">

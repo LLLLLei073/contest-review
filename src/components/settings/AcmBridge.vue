@@ -190,7 +190,7 @@ async function syncNow() {
 .settings-fields label {
   display: grid;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .settings-fields input {
   min-width: 220px;

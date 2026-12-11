@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
-import { ArrowUpRight, RefreshCw, Check, X, Moon, Sun } from 'lucide-vue-next';
-import { appearance, toggleAppearance } from './composables/useAppearance';
+import { useRoute, useRouter } from 'vue-router';
+import { Check, X } from 'lucide-vue-next';
 import CommandPalette from './components/CommandPalette.vue';
 import ConfirmDialog from './components/ConfirmDialog.vue';
 import { startGrowth } from './growth';
-import { astraSuggestion, checkAstraSuggestion } from './agent';
-import { loadSettings, loadJob, settings, job, toasts, dismissToast, browserMode, dataRevision } from './api';
+import { loadSettings, loadJob, settings, toasts, dismissToast, browserMode } from './api';
+import { navigation } from './navigation';
+import { MARK_STROKE, MARK_VIEWBOX, navMarks } from './brand/marks';
+import { useSpringValues } from './motion';
+
 const route = useRoute();
+const router = useRouter();
 const accountScope = computed(() =>
   [
     settings.value.activeHandle ? settings.value.activeHandle + ' · CF' : '',
@@ -20,10 +23,14 @@ const accountScope = computed(() =>
 );
 const initError = ref('');
 const initialized = ref(false);
+const palette = ref<InstanceType<typeof CommandPalette> | null>(null);
 let poll: ReturnType<typeof setInterval>;
 let stopGrowth: (() => void) | undefined;
+
 onMounted(async () => {
   await nextTick();
+  // 导航不等待初始化：底部三段先出现，用户随时可以换页。
+  measureTab(true);
   try {
     // 两份初始化数据互不依赖，并行拉取让首屏更早渲染
     await Promise.all([loadSettings(), loadJob()]);
@@ -35,6 +42,17 @@ onMounted(async () => {
   }
   poll = setInterval(() => loadJob().catch(() => {}), 2500);
 });
+
+/**
+ * 其他页面触发只读工具时（例如在「开练」页按 ⌘K 读比赛复盘），
+ * 回到对话首页再执行，产物仍然出现在对话流里。
+ */
+function onRunTool(event: Event) {
+  const detail = (event as CustomEvent<{ name: string; input?: Record<string, unknown> }>).detail;
+  if (!detail?.name) return;
+  void router.push({ path: '/', query: { tool: detail.name } });
+}onMounted(() => window.addEventListener('astra:run-tool', onRunTool));
+
 let pendingFocusPath: string | null = null;
 watch([() => route.path, initialized], async ([path, ready], [previousPath]) => {
   if (path !== previousPath) pendingFocusPath = path;
@@ -48,27 +66,115 @@ watch([() => route.path, initialized], async ([path, ready], [previousPath]) => 
     pendingFocusPath = null;
   }
 });
-let suggestionTimer: ReturnType<typeof setTimeout>;
-watch(
-  [() => route.path, dataRevision, () => settings.value.activeHandle, () => settings.value.activeAtcoder],
-  () => {
-    astraSuggestion.value = null;
-    clearTimeout(suggestionTimer);
-    if (route.path === '/' && (settings.value.activeHandle || settings.value.activeAtcoder))
-      suggestionTimer = setTimeout(() => void checkAstraSuggestion(), 1000);
-  },
-  { immediate: true },
-);
 onUnmounted(() => {
-  clearTimeout(suggestionTimer);
   stopGrowth?.();
   clearInterval(poll);
+  window.removeEventListener('astra:run-tool', onRunTool);
 });
+
+/* ---- 底部三段导航：Sig / 开练 / 我的 ---- */
+const tabRoutes = navigation.map((item) => item.to);
+const showTabBar = () => tabRoutes.includes(route.path);
+const tabBar = ref<HTMLElement | null>(null);
+const tabVisible = ref(false);
+// 指示条只需要两维（x 与宽度）；维度不可变，弹簧实例因此全生命周期保持一致。
+const tabSpring = useSpringValues([0, 0]);
+
+function isTabActive(to: string) {
+  return to === '/' ? route.path === '/' : route.path === to;
+}
+function measureTab(immediate = false) {
+  const nav = tabBar.value;
+  const active = nav?.querySelector<HTMLElement>('a.active');
+  if (!nav || !active) {
+    tabVisible.value = false;
+    return;
+  }
+  const parent = nav.getBoundingClientRect();
+  const rect = active.getBoundingClientRect();
+  tabSpring.setTarget(
+    [rect.left - parent.left, rect.width],
+    immediate || !tabVisible.value,
+  );
+  tabVisible.value = true;
+}
+watch(
+  () => route.path,
+  () => {
+    void nextTick(() => measureTab());
+  },
+);
+watch(initialized, (ready) => {
+  if (ready) void nextTick(() => measureTab(true));
+});
+
+/* ---- 详情页的轻量页头：返回 + 标题 + 更多 ---- */
+const detailTitles: Record<string, string> = {
+  '/classic': '今日训练',
+  '/contests': '比赛复盘',
+  '/problems': '错题复盘',
+  '/knowledge': '知识中心',
+  '/growth': '成长收藏',
+  '/statistics': '训练统计',
+  '/insights': '数据中心',
+  '/settings': '设置与数据',
+};
+const detailTitle = () => {
+  const path = route.path.startsWith('/problems') ? '/problems' : route.path;
+  return detailTitles[path] ?? '回解';
+};
+function goBack() {
+  if (window.history.length > 1) router.back();
+  else void router.push('/');
+}
 </script>
 <template>
   <div class="app-shell">
     <a class="skip-link" href="#main-content">跳到主要内容</a>
     <div class="workspace">
+      <header v-if="initialized && !showTabBar()" class="view-header">
+        <button class="icon-button" aria-label="返回" @click="goBack">
+          <svg
+            class="view-header__icon"
+            :viewBox="MARK_VIEWBOX"
+            fill="none"
+            :stroke-width="MARK_STROKE"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M14.5 5.5 8 12l6.5 6.5" />
+          </svg>
+        </button>
+        <strong>{{ detailTitle() }}</strong>
+        <RouterLink to="/settings?view=accounts" class="profile-chip">
+          <span class="avatar">{{
+            settings.activeHandle
+              ? settings.activeHandle[0].toUpperCase()
+              : settings.activeAtcoder
+                ? 'A'
+                : settings.xcpcPlayer
+                  ? 'X'
+                  : 'CF'
+          }}</span
+          ><span :title="accountScope">{{ accountScope || '绑定账号' }}</span>
+        </RouterLink>
+        <button class="icon-button" aria-label="更多入口" @click="palette?.open()">
+          <svg
+            class="view-header__icon"
+            :viewBox="MARK_VIEWBOX"
+            fill="none"
+            :stroke-width="MARK_STROKE"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M6 12h.01M12 12h.01M18 12h.01" />
+          </svg>
+        </button>
+      </header>
       <main id="main-content" tabindex="-1">
         <p v-if="!initialized" role="status">正在打开训练空间…</p>
         <div v-if="initError" class="alert error">
@@ -86,42 +192,136 @@ onUnmounted(() => {
             (settings.xcpcPlayer?.key || '')
           "
         />
-      <div class="topbar-actions workspace-tools">
-        <button
-          class="appearance-toggle icon-button"
-          :aria-label="appearance === 'light' ? '切换为深色模式' : '切换为明亮模式'"
-          @click="toggleAppearance"
-        >
-          <Moon v-if="appearance === 'light'" :size="18" /><Sun v-else :size="18" />
-        </button>
-        <RouterLink to="/settings?view=accounts" class="profile-chip"
-          ><span class="avatar">{{
-            settings.activeHandle
-              ? settings.activeHandle[0].toUpperCase()
-              : settings.activeAtcoder
-                ? 'A'
-                : settings.xcpcPlayer
-                  ? 'X'
-                  : 'CF'
-          }}</span
-          ><span :title="accountScope">{{ accountScope || '绑定账号' }}</span
-          ><RefreshCw v-if="job?.status === 'running'" class="spin" :size="14" /><ArrowUpRight
-            v-else
-            :size="14"
-        /></RouterLink>
-      </div>
-      <CommandPalette />
-      <ConfirmDialog />
+        <nav v-if="showTabBar()" ref="tabBar" class="tab-bar" aria-label="底部导航">
+          <span
+            v-if="tabVisible"
+            class="tab-indicator"
+            aria-hidden="true"
+            :style="{
+              transform: `translate3d(${tabSpring.values.value[0]}px, 0, 0)`,
+              width: `${tabSpring.values.value[1]}px`,
+            }"
+          ></span>
+          <RouterLink
+            v-for="item in navigation"
+            :key="item.to"
+            :to="item.to"
+            class="tab-item"
+            :class="{ active: isTabActive(item.to) }"
+          >
+            <svg
+              class="tab-icon"
+              :viewBox="MARK_VIEWBOX"
+              fill="none"
+              :stroke-width="MARK_STROKE"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path v-for="(d, index) in navMarks[item.icon as 'sig' | 'battle' | 'me']" :key="index" :d="d" pathLength="1" />
+            </svg>
+            <span>{{ item.label }}</span>
+          </RouterLink>
+        </nav>
       </main>
     </div>
+    <CommandPalette ref="palette" />
+    <ConfirmDialog />
     <div class="toast-stack">
       <TransitionGroup name="notice">
         <div v-for="t in toasts" :key="t.id" class="toast" role="status">
           <Check :size="17" />{{ t.text
           }}<button class="icon-button" aria-label="关闭通知" @click="dismissToast(t.id)">
-            <X :size="15" /></button>
+            <X :size="15" />
+          </button>
         </div>
       </TransitionGroup>
     </div>
   </div>
 </template>
+<style>
+/* 底部三段导航：纯文字 + 线条图标，选中态用绿色与顶部指示条。 */
+.tab-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+  width: min(560px, 100%);
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
+.tab-indicator {
+  position: absolute;
+  top: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--highlight);
+  will-change: transform, width;
+}
+.tab-item {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: var(--space-1) 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  transition: color var(--motion-fast) var(--motion-out);
+}
+.tab-item.active {
+  color: var(--highlight);
+}
+.tab-icon {
+  width: 20px;
+  height: 20px;
+  transition: transform var(--motion-standard) var(--motion-out);
+}
+/* 缩放落在图标上：导航项的盒子保持不动，指示条才能与文字严格对齐。 */
+.tab-item.active .tab-icon {
+  transform: scale(1.12);
+}
+/* 首笔描边：pathLength=1 把路径长度归一化，CSS 直接驱动 dashoffset。 */
+.tab-icon path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: tab-draw var(--motion-standard) var(--motion-out) forwards;
+}
+.tab-item:nth-child(2) .tab-icon path {
+  animation-delay: 40ms;
+}
+.tab-item:nth-child(3) .tab-icon path {
+  animation-delay: 80ms;
+}
+@keyframes tab-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+/* 详情页轻量页头：返回 + 标题 + 更多 */
+.view-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) 0 var(--space-2);
+}
+.view-header__icon {
+  width: 20px;
+  height: 20px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-item {
+    transition: none;
+  }
+  .tab-icon path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+</style>

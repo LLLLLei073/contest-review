@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { TrainingStatsPayload } from '../../../shared/agent-tools';
+import Metric from '../../components/Metric.vue';
 
 const props = defineProps<{ payload: TrainingStatsPayload }>();
 const accounts = computed(() => props.payload?.accounts ?? []);
@@ -23,13 +24,10 @@ const rankedMastery = computed(() => [...mastery.value].sort((a, b) => b.score -
 <template>
   <div class="agent-card-body">
     <div class="agent-stats">
-      <div class="agent-stat"><small>累计通过</small><strong>{{ totals.solved }}</strong></div>
-      <div class="agent-stat"><small>提交记录</small><strong>{{ totals.submissions }}</strong></div>
-      <div class="agent-stat"><small>活跃天数</small><strong>{{ totals.activeDays }}</strong></div>
-      <div class="agent-stat">
-        <small>待复盘</small>
-        <strong>{{ statistics?.pending ?? '—' }}</strong>
-      </div>
+      <Metric label="累计通过" :value="totals.solved" />
+      <Metric label="提交记录" :value="totals.submissions" />
+      <Metric label="训练活跃天数" :value="totals.activeDays" />
+      <Metric label="待复盘" :value="statistics?.pending ?? '—'" />
     </div>
 
     <section aria-label="平台成绩">

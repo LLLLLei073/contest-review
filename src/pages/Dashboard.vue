@@ -191,7 +191,7 @@ watch(
   <div class="page-head">
     <div>
       <h1>今日训练</h1>
-      <p>复习旧题，学习新知。每栏按今天的安排保持固定。</p>
+      <p>理解，来自再次验证。</p>
     </div>
     <div class="button-row">
       <RouterLink to="/battle" class="button primary">开始连战 →</RouterLink
@@ -243,7 +243,7 @@ watch(
         <span>{</span><span class="art-path">WA <ArrowRight :size="22" /> AC</span><span>}</span>
       </div>
       <div>
-        <div class="eyebrow">从你的真实提交开始</div>
+        
         <h2>连接 Codeforces，生成第一份题单</h2>
         <p>绑定用户名并导入公开提交后，系统会安排复习题与未做过的新题。</p>
         <RouterLink to="/settings?view=accounts&platform=cf" class="button primary"
@@ -262,6 +262,7 @@ watch(
         <section v-if="settings.activeHandle" class="panel weekly-goal">
           <div class="section-head">
             <div>
+              
               <h2>本周训练目标</h2>
               <p v-if="day?.weeklyGoal">
                 {{ day.weeklyGoal.mode === 'focus' ? '专注' : '均衡' }} ·

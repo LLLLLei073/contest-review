@@ -240,6 +240,7 @@ async function add() {
 <template>
   <div class="page-head">
     <div>
+      
       <h1>
         错题库<span class="heading-count">{{ total }}</span>
       </h1>
@@ -451,7 +452,7 @@ async function add() {
   max-height: calc(100dvh - 36px);
 }
 .manual-dialog::backdrop {
-  background: #101a2b88;
+  background: var(--shadow-color);
 }
 .manual-dialog .modal {
   width: 100%;

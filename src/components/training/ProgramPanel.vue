@@ -282,6 +282,7 @@ onMounted(load);
   <div :class="embedded ? 'program-embed' : 'panel program-panel'" :aria-busy="loading">
     <div v-if="!embedded" class="section-head">
       <div>
+        
         <h2>长期训练计划</h2>
         <p>
           依据失败提交、错题与掌握度，一次性生成未来
@@ -356,6 +357,7 @@ onMounted(load);
           </label>
         </div>
         <div v-if="weakest.length" class="program-analysis">
+          
           <p>
             当前掌握度最低：<template v-for="(area, i) in weakest" :key="area.name"
               >{{ i ? '、' : '' }}{{ area.name }} {{ area.score }}/100</template
@@ -377,9 +379,15 @@ onMounted(load);
       </div>
       <div class="program-overview">
         <div class="program-overview-main">
-          <span class="eyebrow">{{
-            isDraft ? 'PREVIEW · 待确认' : program.status === 'completed' ? 'COMPLETED · 已完成' : 'ACTIVE · 进行中'
-          }}</span>
+          <p class="program-overview-state">
+            {{
+              isDraft
+                ? '待确认'
+                : program.status === 'completed'
+                  ? '已完成'
+                  : '进行中'
+            }}
+          </p>
           <h3>
             {{ program.duration }} 天 · {{ program.focus.join('、') }} · 每天 {{ program.dailyCount }} 题 ·{{
               program.style === 'sprint' ? '纯冲刺' : program.style === 'steady' ? '稳态节奏' : '均衡进阶'
@@ -463,6 +471,7 @@ onMounted(load);
       <section v-if="state.report && showReport" class="panel program-report">
         <div class="section-head">
           <div>
+            
             <h2>{{ state.report.metrics.finished ? '计划总结报告' : '阶段报告（进行中）' }}</h2>
             <p class="small subtle">
               完成 {{ state.report.metrics.ac }}/{{ state.report.metrics.planned }} 题（{{

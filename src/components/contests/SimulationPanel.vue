@@ -192,6 +192,7 @@ onUnmounted(() => clearInterval(timer));
       <section v-if="selected" v-show="view === 'session'" class="panel training-extra-panel">
         <div class="section-head">
           <div>
+            
             <h2>{{ selected.contestName }}</h2>
             <p>
               {{ ended ? '已结束' : `剩余 ${remaining}` }} · AC {{ selected.solved }}/{{

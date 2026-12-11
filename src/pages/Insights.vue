@@ -6,6 +6,7 @@ import type { SyncJob } from '../../shared/domain';
 import type { InsightsPayload } from '../../shared/insights';
 import RadarChart from '../components/charts/RadarChart.vue';
 import DataCenterTabs from '../components/DataCenterTabs.vue';
+import { appearance } from '../composables/useAppearance';
 
 const route = useRoute(),
   router = useRouter();
@@ -43,10 +44,24 @@ watch(dataRevision, () => {
   if (alive) void load();
 });
 
+// 平台配色改由 CSS 变量在运行时解析，深浅主题自动跟随 tokens.css。
+// SVG 的 stroke/fill 走的是表现属性，var() 在其中不生效，所以这里取解析后的值。
+// 读取 appearance 是为了在主题切换后重新解析（computed 内会建立依赖）。
+const cssVar = (name: string): string => {
+  void appearance.value;
+  if (typeof document === 'undefined') return 'currentColor';
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || 'currentColor';
+};
 const platformColors: Record<string, string> = {
-  cf: '#3f6ff0',
-  atcoder: '#f59e0b',
-  luogu: '#ef5b5b',
+  get cf() {
+    return cssVar('--zone-1');
+  },
+  get atcoder() {
+    return cssVar('--zone-3');
+  },
+  get luogu() {
+    return cssVar('--zone-5');
+  },
   all: 'var(--highlight)',
 };
 const platformNames: Record<string, string> = {
@@ -339,6 +354,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="page-head">
     <div>
+      
       <h1>数据中心</h1>
       <p>绑定各平台账号，把 Codeforces、AtCoder 与洛谷的训练数据放在同一页。</p>
     </div>
@@ -660,7 +676,7 @@ onBeforeUnmount(() => {
   padding: 2px 10px;
 }
 .account-badge.bound {
-  color: var(--on-highlight, #fff);
+  color: var(--on-highlight);
   background: var(--highlight);
   border-color: var(--highlight);
 }
@@ -688,7 +704,7 @@ onBeforeUnmount(() => {
 }
 .account-hint {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .account-form {
   display: flex;
@@ -706,7 +722,7 @@ onBeforeUnmount(() => {
   margin: 0;
 }
 .account-manage {
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--green);
 }

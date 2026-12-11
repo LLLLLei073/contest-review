@@ -324,6 +324,14 @@ onBeforeRouteUpdate((to) => {
   <template v-if="data"
     ><div class="page-head detail-head">
       <div>
+        <p class="subtle small detail-source">
+          {{ data.problem.source === 'atcoder' ? 'AtCoder' : 'Codeforces' }} /
+          {{
+            data.problem.source === 'atcoder'
+              ? data.problem.index
+              : `${data.problem.contestId}${data.problem.index}`
+          }}
+        </p>
         <h1>{{ data.problem.name }}</h1>
         <RouterLink class="astra-context-link" :to="{ path: '/', query: { problemKey: key } }"
           >与星澪一起梳理这道题</RouterLink
@@ -655,7 +663,7 @@ onBeforeRouteUpdate((to) => {
           </div>
         </div>
       </section>
-      <aside class="detail-side">
+      <section class="detail-side">
         <ReviewProgress
           :review="draft"
           :busy="busy"
@@ -693,7 +701,7 @@ onBeforeRouteUpdate((to) => {
         <button class="quiet-button wide" :disabled="busy" @click="toggleIgnore">
           <EyeOff :size="16" />{{ draft.ignored ? '恢复此题' : '暂时忽略此题' }}
         </button>
-      </aside>
+      </section>
     </div></template
   >
   <div v-else-if="!error" class="empty-state">正在读取题目…</div>

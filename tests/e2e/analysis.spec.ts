@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { acceptConfirm } from './helpers/confirm';
+import { route } from './helpers/navigate';
 import { readFileSync } from 'node:fs';
 import { Store } from '../../server/store';
 import { fixtureInput } from '../analysis-fixtures';
@@ -50,7 +51,7 @@ test('automatic report, evidence, cache reload, notes and backup compatibility',
   await page.getByRole('button', { name: '恢复此备份' }).click();
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('tester');
-  await page.goto(isPages ? './#/contests' : '/contests');
+  await page.goto(route(isPages, '/contests'));
   await page
     .getByRole('button', { name: /Analysis Fixture Round/ })
     .first()
@@ -105,7 +106,9 @@ test('automatic report, evidence, cache reload, notes and backup compatibility',
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('analysis-mobile.png'), fullPage: true });
+  // 账号 chip 是跳往账号设置的链接，不再是展开面板的按钮。
   await page.locator('.profile-chip').click();
+  await expect(page).toHaveURL(/settings/);
   await page.getByRole('button', { name: '备份与恢复' }).first().click();
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: '导出备份', exact: true }).click();

@@ -281,6 +281,7 @@ watch(owner, () => {
     <p v-if="message" role="status">{{ message }}</p>
     <template v-if="state">
       <section class="panel planning-options">
+        
         <h2>学习方向</h2>
         <p class="subtle">
           训练领域决定每日新题的配额方向，预算与新题量控制强度。保存后只作用于未来的安排，当天题单保持稳定。
@@ -340,6 +341,7 @@ watch(owner, () => {
         </p>
       </section>
       <section class="panel planning-preview">
+        
         <h2>预览未来计划</h2>
         <p class="subtle">
           按上面的方向生成某一天的完整题单：先修、预算与周目标约束选题，长期计划当日的题会原样保留。确认后才生效。
@@ -566,18 +568,18 @@ watch(owner, () => {
 }
 .planning-performance summary {
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .planning-performance h3 {
   margin: 16px 0 8px;
-  font-size: 14px;
+  font-size: var(--text-base);
 }
 .perf-signal {
   display: flex;
   gap: 10px;
   align-items: baseline;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.8;
   margin: 10px 0 0;
 }
@@ -599,7 +601,7 @@ watch(owner, () => {
 .planning-fields label {
   display: grid;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .planning-fields input,
 .planning-fields select {
@@ -618,7 +620,7 @@ watch(owner, () => {
   justify-content: flex-start;
   gap: 8px;
   align-items: center;
-  font-size: 13px;
+  font-size: var(--text-sm);
   min-height: 36px;
   text-align: left;
 }
@@ -644,7 +646,7 @@ watch(owner, () => {
 }
 .advanced-targets summary {
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .advanced-targets p {
@@ -655,7 +657,7 @@ watch(owner, () => {
   flex-direction: row;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 400;
   cursor: pointer;
   margin: 0;
@@ -673,7 +675,7 @@ watch(owner, () => {
 }
 .planning-history h3 {
   margin: 16px 0 8px;
-  font-size: 14px;
+  font-size: var(--text-base);
 }
 .goal-choices {
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
@@ -685,7 +687,7 @@ watch(owner, () => {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font-size: 13px;
+  font-size: var(--text-base);
 }
 .table-scroll th,
 .table-scroll td {
@@ -694,7 +696,7 @@ watch(owner, () => {
   white-space: nowrap;
 }
 .table-scroll th {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 .history-row {
@@ -704,11 +706,11 @@ watch(owner, () => {
   gap: 12px;
   padding: 14px 0;
   border-bottom: 1px solid var(--line);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .planning-history p,
 .planning-outcomes p {
-  font-size: 13px;
+  font-size: var(--text-base);
   line-height: 1.8;
 }
 @media (max-width: 500px) {

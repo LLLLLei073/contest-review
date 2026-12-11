@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { mockCodeforces } from '../browser-fixture';
+import { route } from './helpers/navigate';
 
 test.beforeEach(async ({ page }, testInfo) => {
   if (testInfo.project.name === 'pages') await mockCodeforces(page);
@@ -22,26 +23,48 @@ test.beforeEach(async ({ page }, testInfo) => {
   }
 });
 
-test('chart endpoint and reduced-motion fallback', async ({ page }, testInfo) => {
+test('navigation spring, chart endpoint and reduced-motion fallback', async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto(testInfo.project.name === 'pages' ? './#/' : '/');
-  await page.goto(testInfo.project.name === 'pages' ? './#/problems' : '/problems');
-  await page.goto(testInfo.project.name === 'pages' ? './#/insights' : '/insights');
-  await page.goto(testInfo.project.name === 'pages' ? './#/classic' : '/classic');
+  const pages = testInfo.project.name === 'pages';
+  await page.goto(pages ? './#/' : '/');
+  // 侧栏已删除：常驻入口只剩底部三段，指示条改为 .tab-indicator。
+  const indicator = page.locator('.tab-indicator');
+  const active = page.locator('.tab-bar a.active');
+  await expect(indicator).toBeVisible();
+  await expect
+    .poll(async () => {
+      const marker = await indicator.boundingBox();
+      const link = await active.boundingBox();
+      return marker && link ? Math.abs(marker.x - link.x) : 100;
+    })
+    .toBeLessThan(2);
+  await page.locator('.tab-bar').getByRole('link', { name: '开练' }).click();
+  await expect
+    .poll(async () => {
+      const marker = await indicator.boundingBox();
+      const link = await active.boundingBox();
+      return marker && link ? Math.abs(marker.x - link.x) : 100;
+    })
+    .toBeLessThan(2);
+  await page.locator('.tab-bar').getByRole('link', { name: '我的' }).click();
+  await expect
+    .poll(async () => {
+      const marker = await indicator.boundingBox();
+      const link = await active.boundingBox();
+      return marker && link ? Math.abs(marker.x - link.x) : 100;
+    })
+    .toBeLessThan(2);
 
-  await page.goto(testInfo.project.name === 'pages' ? './#/settings?view=accounts' : '/settings?view=accounts');
+  await page.goto(pages ? './#/settings?view=accounts' : '/settings?view=accounts');
   await page.getByLabel('Codeforces Handle').fill(`motion_tester_${testInfo.repeatEachIndex}`);
-  // 切换账号在同步/分析进行中会被拒绝：重试到任务空闲为止。
-  await expect(async () => {
-    await page.getByRole('button', { name: '绑定用户名' }).click();
-    await expect(page.locator('.profile-chip')).toContainText(`motion_tester_${testInfo.repeatEachIndex}`);
-  }).toPass({ timeout: 90000 });
+  await page.getByRole('button', { name: '绑定用户名' }).click();
+  await expect(page.locator('.profile-chip')).toContainText(`motion_tester_${testInfo.repeatEachIndex}`);
   await expect(page.getByRole('button', { name: '绑定用户名' })).toBeEnabled();
   await page.getByRole('button', { name: '同步状态' }).click();
   await page.getByRole('button', { name: '开始首次同步' }).click();
   await expect(page.getByText('同步完成', { exact: true })).toBeVisible({ timeout: 20000 });
-  await page.goto(testInfo.project.name === 'pages' ? './#/insights' : '/insights');
+  await page.goto(pages ? './#/insights' : '/insights');
   const radar = page.locator('.mastery-radar');
   await expect(radar).toBeVisible();
   await expect
@@ -57,8 +80,16 @@ test('chart endpoint and reduced-motion fallback', async ({ page }, testInfo) =>
     .toBeLessThan(0.1);
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto(testInfo.project.name === 'pages' ? './#/classic' : '/classic');
-  await page.goto(testInfo.project.name === 'pages' ? './#/insights' : '/insights');
+  await page.goto(pages ? './#/' : '/');
+  await page.locator('.tab-bar').getByRole('link', { name: '开练' }).click();
+  await expect
+    .poll(async () => {
+      const marker = await indicator.boundingBox();
+      const link = await active.boundingBox();
+      return marker && link ? Math.abs(marker.x - link.x) : 100;
+    })
+    .toBeLessThan(2);
+  await page.goto(pages ? './#/insights' : '/insights');
   await expect(radar).toBeVisible();
   const reduced = await radar.evaluate((svg) => {
     const score = Number(svg.getAttribute('data-target-scores')!.split(',')[0]);
@@ -71,17 +102,16 @@ test('chart endpoint and reduced-motion fallback', async ({ page }, testInfo) =>
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
 
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(pages ? './#/' : '/');
   await expect
-    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
-    .toBe(true);
-  for (const [label, path] of [
-    ['今日训练', '/classic'],
-    ['错题库', '/problems'],
-    ['比赛复盘', '/contests'],
-    ['数据中心', '/insights'],
-  ]) {
-    await page.goto(testInfo.project.name === 'pages' ? './#' + path : path);
-    await expect(page.locator('.page-head h1')).toContainText(label);
+    .poll(async () => {
+      const marker = await indicator.boundingBox();
+      const link = await active.boundingBox();
+      return marker && link ? Math.abs(marker.x - link.x) : 100;
+    })
+    .toBeLessThan(2);
+  for (const label of ['开练', '我的']) {
+    await page.locator('.tab-bar').getByRole('link', { name: label }).click();
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), {
         message: `${label} should fit the mobile viewport`,
@@ -89,10 +119,9 @@ test('chart endpoint and reduced-motion fallback', async ({ page }, testInfo) =>
       .toBe(true);
   }
   await expect(page.locator('.page-scene')).toHaveCount(0);
-  await page.locator('.profile-chip').focus();
+  await page.locator('.tab-bar a').first().focus();
   await page.keyboard.press('Tab');
   expect(await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle)).not.toBe('none');
-  await page.locator('.profile-chip').click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
@@ -110,14 +139,14 @@ test('entry and navigation are immediately interactive without blocking scenes',
   await page.goto(info.project.name === 'pages' ? './#/' : '/');
   await expect(page.locator('.opening-intro, .page-scene, .switch-surface__veil')).toHaveCount(0);
   await expect(page.locator('.app-shell')).not.toHaveAttribute('inert', '');
-  // 阻塞期只有侧栏可点：先导航到数据中心（/insights），放行后内容渲染，
+  // 阻塞期只有底部导航可点：先经常驻入口到数据中心（/insights），放行后内容渲染，
   // 再经两页共用的切换条进入训练统计。
-  await page.goto(info.project.name === 'pages' ? './#/insights' : '/insights');
-  await expect(page).toHaveURL(/insights/);
-  if (info.project.name !== 'pages') await expect(page.getByText('正在打开训练空间…')).toBeVisible();
+  await page.locator('.tab-bar').getByRole('link', { name: '我的' }).click();
+  await expect(page).toHaveURL(/my/);
   release();
+  await page.goto(info.project.name === 'pages' ? './#/insights' : '/insights');
   await expect(page.getByRole('heading', { name: '数据中心', exact: true })).toBeFocused();
-  await page.getByRole('link', { name: '训练统计', exact: true }).click();
+  await page.goto(route(info.project.name === 'pages', '/statistics'));
   await expect(page).toHaveURL(/statistics/);
   await expect(page.getByRole('heading', { name: '训练统计', exact: true })).toBeFocused();
   await page.getByRole('button', { name: '练习趋势', exact: true }).click();
@@ -149,7 +178,7 @@ test('slow or failed data remains local and does not block navigation', async ({
   release();
   await expect(page.getByRole('alert').filter({ hasText: '测试统计暂不可用' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.goto(info.project.name === 'pages' ? './#/knowledge' : '/knowledge');
+  await page.goto('/knowledge');
   await expect(page.getByRole('heading', { name: '知识中心', exact: true })).toBeVisible();
   await expect(page.locator('.page-scene')).toHaveCount(0);
 });

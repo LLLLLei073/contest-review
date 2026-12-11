@@ -5,22 +5,12 @@
   padding: 14px 18px;
   margin-bottom: 18px;
   border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--highlight);
   border-radius: 12px;
   background: var(--panel, transparent);
 }
 .agent-degrade p {
   margin: 0;
-}
-.agent-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin: 8px 0 4px;
-}
-.agent-chips .button {
-  padding: 5px 11px;
-  font-size: 13px;
 }
 .agent-view-panel {
   display: grid;
@@ -79,7 +69,7 @@
   gap: 10px;
   flex-wrap: wrap;
   padding: 4px 0;
-  border-bottom: 1px dashed var(--line);
+  border-bottom: 1px solid var(--line);
 }
 .agent-card-list li:last-child {
   border-bottom: none;
@@ -112,17 +102,10 @@
 .agent-card-list .is-down {
   color: var(--accent);
 }
-.agent-card-list li.is-focus {
-  border-left: 3px solid var(--highlight);
-  padding-left: 9px;
-}
-.agent-card-list li.is-watch {
-  border-left: 3px solid var(--accent);
-  padding-left: 9px;
-}
+.agent-card-list li.is-focus,
+.agent-card-list li.is-watch,
 .agent-card-list li.is-info {
-  border-left: 3px solid var(--line);
-  padding-left: 9px;
+  padding-left: 0;
 }
 /* 卡片内的分布条：独占一行，宽度按占比。 */
 .agent-bar-line {
@@ -132,40 +115,35 @@
   display: block;
   height: 6px;
   border-radius: 3px;
-  background: var(--accent);
+  background: var(--highlight);
   opacity: 0.5;
   min-width: 2px;
 }
 @media (max-width: 720px) {
   .agent-card {
-    padding: 13px 14px;
-  }
-  .agent-chips .button {
-    font-size: 12px;
-    padding: 4px 9px;
+    padding: var(--space-3) var(--space-4);
   }
 }
 
-/*
- * 窄屏下侧栏沿用经典布局的两列网格（minmax(0,1fr) auto）；首页多出的快捷指令
- * 行会把 auto 列撑满、把第一列压成 0 宽，文字因此逐字竖排。这里显式排布：
- * 窄列只留给头像与新会话按钮，其余区块横跨整行。
- */
-@media (max-width: 700px) {
-  .agent-sessions > .subtle.small,
-  .agent-sessions .agent-chips,
-  .agent-sessions > label,
-  .agent-sessions > .astra-session-list,
-  .agent-sessions > a {
-    grid-column: 1 / -1;
-  }
-  .agent-sessions > .subtle.small {
-    margin: 0;
-  }
-  .agent-sessions > a {
-    white-space: nowrap;
-  }
-  .agent-sessions .agent-chips {
-    margin: 0;
-  }
+/* 底部三段导航固定在视口底部：内容区留出空间，最后一张卡不会被压住。 */
+.app-shell:has(.tab-bar) .workspace {
+  padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+}
+.app-shell:has(.tab-bar) .workspace main {
+  padding-bottom: 32px;
+}
+/* 首页：对话区占满视口，输入栏贴在导航上方，首屏只留标题、话术与输入栏。 */
+.app-shell:has(.tab-bar) .astra-layout {
+  min-height: calc(100dvh - 200px);
+  align-items: stretch;
+}
+.app-shell:has(.tab-bar) .astra-dialog {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.app-shell:has(.tab-bar) .astra-log {
+  flex: 1;
+  height: auto;
+  min-height: 0;
 }

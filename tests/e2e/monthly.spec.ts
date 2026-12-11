@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { acceptConfirm } from './helpers/confirm';
+import { toggleTheme } from './helpers/theme';
 import { Store } from '../../server/store';
 import { beijingDay } from '../../shared/monthly-report';
 import { learningReply } from '../learning-fixture';
@@ -145,9 +146,9 @@ test('monthly report: month/source switches, evidence, AI, reload and mobile lay
   await expect(page.locator('.switch-surface__veil, .page-scene')).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('monthly-mobile.png'), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
-  await page.getByRole('button', { name: '切换为深色模式' }).click();
+  await toggleTheme(page);
   await page.emulateMedia({ media: 'print' });
-  await expect(page.locator('.sidebar')).toBeHidden();
+  await expect(page.locator('.sidebar')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '打印月报' })).toBeHidden();
   await expect(page.locator('.monthly-report')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await page.emulateMedia({ media: 'screen' });

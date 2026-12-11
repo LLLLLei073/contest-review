@@ -5,7 +5,7 @@ import { growth } from '../growth';
   <section v-if="growth" class="growth-weekly panel" aria-label="目标领域周任务">
     <div class="section-head">
       <div>
-        <span class="eyebrow">WEEKLY / 目标领域</span>
+        
         <h2>本周研习任务</h2>
       </div>
       <strong>{{ growth.weekly.earned }} / 180 EXP</strong>

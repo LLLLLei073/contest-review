@@ -12,6 +12,7 @@ import {
 } from '../growth';
 import { growthCosmetics, type GrowthEquipment } from '../../shared/growth-domain';
 import GrowthWeekly from '../components/GrowthWeekly.vue';
+import GrowthBlock from '../components/mydata/GrowthBlock.vue';
 const group = ref('all');
 const historyKind = ref('all'),
   previewAppearance = ref<GrowthEquipment['appearance']>();
@@ -36,11 +37,6 @@ const history = ref<GrowthHistory | null>(null),
   busy = ref(false),
   historyLoading = ref(false);
 let request = 0;
-const progress = computed(() =>
-  growth.value
-    ? ((growth.value.xp - growth.value.levelStart) / (growth.value.nextLevel - growth.value.levelStart)) * 100
-    : 0,
-);
 async function loadHistory() {
   const read = ++request;
   const scope = `${settings.value.activeHandle}|${settings.value.activeAtcoder || ''}|${dataRevision.value}`;
@@ -98,6 +94,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="page-head">
     <div>
+      
       <h1>成长收藏</h1>
       <p>记录真实学习的足迹，解锁属于你的终端。</p>
     </div>
@@ -121,81 +118,11 @@ onBeforeUnmount(() => {
       ><button @click="jump('growth-achievements')">学习成就</button
       ><button @click="jump('growth-evidence')">经验来源</button>
     </nav>
-    <section id="growth-preview" class="growth-profile panel">
-      <div class="growth-profile__art">
-        <div class="orbital-ring"></div>
-        <button v-if="previewAppearance" class="small-button" @click="previewAppearance = undefined">
-          退出预览，显示已装备外观
-        </button>
-      </div>
-      <div class="growth-profile__info">
-        <div class="terminal-tag">
-          YOUR JOURNEY / {{ growth.profiles.length ? '已连接训练档案' : '等待连接' }}
-        </div>
-        <h2>把每一次卡住，<br />变成下一次的思路。</h2>
-        <div class="growth-level">
-          <strong>Lv.{{ growth.level }}</strong
-          ><span>{{ growth.xp }} EXP</span>
-        </div>
-        <div
-          class="xp-track"
-          role="progressbar"
-          aria-label="当前等级经验"
-          :aria-valuenow="growth.xp - growth.levelStart"
-          :aria-valuemin="0"
-          :aria-valuemax="growth.nextLevel - growth.levelStart"
-        >
-          <span :style="{ width: progress + '%' }"></span>
-        </div>
-        <p class="xp-caption">距离 Lv.{{ growth.level + 1 }} 还需 {{ growth.nextLevel - growth.xp }} 经验</p>
-        <div class="growth-counts">
-          <span
-            ><b>{{ growth.counts.ac }}</b> 首次 AC</span
-          ><span
-            ><b>{{ growth.counts.independent }}</b> 独立重做</span
-          ><span
-            ><b>{{ growth.counts.reflection }}</b> 有效复盘</span
-          ><span
-            ><b>{{ growth.counts.days }}</b> 训练天数</span
-          >
-        </div>
-        <p class="small subtle">成长等级记录学习投入；算法掌握度仍以现有学习证据评估。</p>
-        <RouterLink v-if="!growth.profiles.length" to="/settings?view=accounts" class="button primary"
-          >绑定训练账号</RouterLink
-        >
-      </div>
-    </section>
+    <GrowthBlock anchor-prefix="growth" :show-achievements="false" />
     <GrowthWeekly />
-    <section id="growth-milestones" class="growth-section growth-route panel" aria-label="成长阶段路线">
-      <div class="section-head">
-        <h2>当前阶段 · {{ growth.currentStage.name }}</h2>
-        <span class="small subtle">{{
-          growth.nextStage ? '下一阶段 · ' + growth.nextStage.name : '已完成全部收藏阶段'
-        }}</span>
-      </div>
-      <ol class="stage-route">
-        <li
-          v-for="stage in growth.stages"
-          :key="stage.appearance"
-          :class="{ unlocked: stage.unlocked, current: stage.appearance === growth.currentStage.appearance }"
-        >
-          <b>Lv.{{ stage.level }}</b
-          ><span>{{ stage.name }}</span
-          ><small>{{ stage.unlocked ? '已解锁' : '等待研习成果' }}</small>
-        </li>
-      </ol>
-      <div v-if="growth.nextStage" class="stage-conditions">
-        <span
-          v-for="condition in growth.nextStage.conditions"
-          :key="condition.key"
-          :class="{ met: condition.met }"
-          >{{ condition.label }} {{ condition.progress }} / {{ condition.target
-          }}{{ condition.met ? ' ✓' : '' }}</span
-        >
-      </div>
-    </section>
     <section id="growth-collection" class="growth-section">
       <div class="section-heading">
+        
         <h2>终端与伙伴</h2>
         <span class="small subtle">Lv.1—30 · 等级与研习成果共同解锁</span>
       </div>
@@ -215,6 +142,7 @@ onBeforeUnmount(() => {
             >
           </div>
           <div class="cosmetic-card__info">
+            <p class="cosmetic-card__subtitle">{{ item.subtitle }}</p>
             <h3>{{ item.name }}</h3>
             <ul class="collection-conditions">
               <li
@@ -265,6 +193,7 @@ onBeforeUnmount(() => {
     </section>
     <section id="growth-achievements" class="growth-section">
       <div class="section-heading">
+        
         <h2>学习成就</h2>
         <span class="small subtle"
           >{{ growth.achievements.filter((a) => a.unlocked).length }} /
@@ -305,6 +234,7 @@ onBeforeUnmount(() => {
   <section id="growth-evidence" class="growth-section panel growth-history">
     <div class="section-head">
       <div>
+        
         <h2>经验来源</h2>
       </div>
       <span class="small subtle">北京时间</span>

@@ -117,12 +117,20 @@ test('Astra chat, streamed tools, managed memory, account isolation and offline 
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('astra_browser');
   await page.goto(target('/'));
-  await expect(page.getByRole('heading', { name: '智能对话' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
   await page.getByLabel('发送给星澪的消息').fill('请记住：我更喜欢先讲直觉再讲证明');
   await page.getByRole('button', { name: '发送', exact: true }).click();
   await expect(page.locator('.astra-message.assistant')).toContainText('星澪已查询真实学习记录');
-  // 记忆面板入口随旧对话页一起拆除，下一个提交改由 ⌘K 提供。
+  await page.goto(target('/?memory=1'));
+  await expect(page.getByLabel('已记住的偏好')).toHaveValue('我更喜欢先讲直觉再讲证明');
+  await page.getByLabel('已记住的偏好').fill('先讲直觉，再讲证明');
+  await page.getByRole('button', { name: '保存记忆' }).click();
+  await expect(page.getByText('星澪记忆已保存', { exact: true })).toBeVisible();
   await page.reload();
+  await page.goto(target('/?memory=1'));
+  await expect(page.getByLabel('已记住的偏好')).toHaveValue('先讲直觉，再讲证明');
+  await expect(page.getByLabel('开启站内主动建议')).not.toBeChecked();
+  await page.getByRole('button', { name: '关闭记忆面板' }).click();
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(page.getByRole('button', { name: '发送', exact: true })).toBeVisible();
@@ -138,6 +146,10 @@ test('Astra chat, streamed tools, managed memory, account isolation and offline 
     await expect(page.locator('.astra-message.assistant')).toContainText('星澪已查询真实学习记录');
     await context.setOffline(false);
   }
+  await page.goto(target('/?memory=1'));
+  await page.getByRole('button', { name: '删除记忆' }).click();
+  await expect(page.getByLabel('已记住的偏好')).toHaveCount(0);
+  await page.getByRole('button', { name: '关闭记忆面板' }).click();
   await page.getByLabel('发送给星澪的消息').fill('请修改复盘笔记');
   await page.getByRole('button', { name: '发送', exact: true }).click();
   await expect(page.locator('.astra-proposal').last()).toContainText('星澪帮助确认边界');

@@ -116,7 +116,9 @@ const downloadCard = () =>
     <template v-if="data">
       <div class="report-score">
         <div>
-          <span class="eyebrow">XCPC / {{ data.mode === 'official' ? '仅正式' : '所有参赛' }}口径</span>
+          <p class="subtle small report-scope">
+            XCPC / {{ data.mode === 'official' ? '仅正式' : '所有参赛' }}口径
+          </p>
           <div class="score-value">
             {{ displayedPerf ?? '—' }}
           </div>
@@ -165,6 +167,7 @@ const downloadCard = () =>
       <h3>下一场的行动建议</h3>
       <p v-if="!data.report?.advice.length" class="subtle">暂无足够证据生成具体建议。</p>
       <article v-for="(a, i) in data.report?.advice" :key="i" class="advice-card">
+        
         <p>
           <strong>{{ a.evidence }}</strong>
         </p>

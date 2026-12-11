@@ -58,7 +58,7 @@
 .growth-hero__message {
   color: var(--muted);
   font-size: 12px;
-  margin-block: 13px 18px;
+  margin-block: var(--space-3) 18px;
 }
 .growth-hero__status {
   display: flex;
@@ -157,7 +157,7 @@
 .companion-name {
   position: absolute;
   bottom: 18px;
-  right: 13px;
+  right: var(--space-3);
   display: flex;
   gap: 7px;
   align-items: center;
@@ -290,7 +290,7 @@
 }
 .cosmetic-card__number {
   position: absolute;
-  top: 13px;
+  top: var(--space-3);
   left: 17px;
   color: var(--muted);
   font:
@@ -317,6 +317,11 @@
 .cosmetic-card__info {
   padding: 18px;
 }
+.cosmetic-card__subtitle {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
 .cosmetic-card__info h3 {
   font-size: 18px;
   margin: 5px 0 14px;
@@ -333,7 +338,7 @@
 .achievement-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 13px;
+  gap: var(--space-3);
 }
 .achievement-card {
   padding: 20px 17px;
@@ -484,7 +489,7 @@
 .growth-reward p {
   font-size: 11px;
   color: var(--ink);
-  margin-block: 9px 13px;
+  margin-block: 9px var(--space-3);
 }
 .growth-reward > a {
   pointer-events: auto;
@@ -644,7 +649,7 @@
   .growth-hero h2 {
     font-size: 23px;
     padding-right: 70px;
-    margin-top: 13px;
+    margin-top: var(--space-3);
   }
   .growth-hero__message {
     font-size: 11px;
@@ -676,7 +681,7 @@
     display: none;
   }
   .growth-hero__status {
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
   .growth-hero__status a {
     font-size: 11px;
@@ -792,7 +797,7 @@
   font-size: 17px;
 }
 .weekly-growth-task p {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.65;
 }
 .weekly-task-status {
@@ -827,7 +832,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .stage-route li.unlocked {
   border-color: var(--highlight);
@@ -842,7 +847,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .stage-conditions span {
   padding: 8px 12px;

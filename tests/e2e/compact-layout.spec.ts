@@ -1,4 +1,5 @@
-import { test, expect } from '@playwright/test';
+
+import { toggleTheme } from './helpers/theme';import { test, expect } from '@playwright/test';
 import { acceptConfirm } from './helpers/confirm';
 import { Store } from '../../server/store';
 import { mockCodeforces } from '../browser-fixture';
@@ -41,6 +42,10 @@ test('compact layouts keep summaries in view, expose details on demand and fit a
     expect((await page.locator('.statistics-metrics').boundingBox())!.height).toBeLessThan(
       width <= 650 ? 175 : 105,
     );
+    const nav = page.locator('.sidebar');
+    expect(await nav.count()).toBe(0);
+    // 侧栏已删除：详情页不再显示底部导航，常驻入口只有底部三项。
+    expect(await page.locator('.tab-bar').count()).toBe(0);
     if (width <= 650) {
       await expect(page.getByRole('link', { name: '查看算法领域掌握度' })).toBeVisible();
     }
@@ -50,6 +55,7 @@ test('compact layouts keep summaries in view, expose details on demand and fit a
         height: innerHeight,
         pageHeight: document.documentElement.scrollHeight,
         masteryTop: document.querySelector('.statistics-mastery')!.getBoundingClientRect().top,
+        navHeight: document.querySelector('.view-header')!.getBoundingClientRect().height,
       })),
     );
     await page.screenshot({ path: info.outputPath(`compact-statistics-${width}.png`), fullPage: true });
@@ -76,6 +82,6 @@ test('compact layouts keep summaries in view, expose details on demand and fit a
   await page.goto(target('/settings?view=accounts'));
   await expect(page.locator('.connection-cards')).toBeVisible();
   expect((await page.locator('.connection-cards').boundingBox())!.height).toBeLessThan(140);
-  await page.getByRole('button', { name: '切换为深色模式' }).click();
+  await toggleTheme(page);
   await page.screenshot({ path: info.outputPath('compact-settings-mobile.png'), fullPage: true });
 });

@@ -31,7 +31,9 @@ const router = createRouter({
     { path: '/insights', component: () => import('./pages/AgentInsights.vue') },
     { path: '/statistics', component: () => import('./pages/Statistics.vue') },
     { path: '/knowledge', component: () => import('./pages/Knowledge.vue') },
+    { path: '/my', component: () => import('./pages/MySpace.vue') },
     { path: '/growth', component: () => import('./pages/Growth.vue') },
+    // 旧对话页已并入 Agent 首页，保留 query 重定向让深链接继续可用。
     { path: '/companion', redirect: (to) => ({ path: '/', query: to.query }) },
     { path: '/settings', component: () => import('./pages/Settings.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/' },

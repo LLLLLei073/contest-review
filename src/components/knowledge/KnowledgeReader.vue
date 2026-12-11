@@ -141,6 +141,7 @@ const cardLink = (id: string) => ({
   <div v-if="cards.length" class="knowledge-reader">
     <nav class="panel knowledge-index" aria-label="知识目录">
       <div class="index-heading">
+        
         <p>{{ cards.length }} 个知识点 <span>· 离线可读</span></p>
       </div>
       <RouterLink
@@ -163,13 +164,14 @@ const cardLink = (id: string) => ({
       aria-label="知识正文"
     >
       <header class="reading-head">
-        <div class="reading-eyebrow">
+        <p class="reading-meta">
+          <span class="reading-category">{{ selected.category }}</span>
           <span class="difficulty-badge" :data-level="selected.difficulty"
             ><i class="diff-dot" aria-hidden="true"></i>{{ tier(selected.difficulty).name }}<small
               >· CF {{ tier(selected.difficulty).band }}</small
             ></span
           >
-        </div>
+        </p>
         <h2>{{ selected.title }}</h2>
         <p class="reading-summary">{{ selected.summary }}</p>
         <div class="alias-list">
@@ -302,7 +304,7 @@ const cardLink = (id: string) => ({
 }
 .shelf-groups h3 {
   margin: 0 0 12px;
-  font-size: 13px;
+  font-size: var(--text-base);
 }
 .shelf-groups h3 span {
   margin-left: 6px;
@@ -409,11 +411,15 @@ const cardLink = (id: string) => ({
   font-size: 28px;
   letter-spacing: -0.03em;
 }
-.reading-eyebrow {
+.reading-meta {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+}
+.reading-category {
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 .difficulty-badge {
   display: inline-flex;

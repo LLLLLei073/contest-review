@@ -157,7 +157,8 @@ test('insights aggregates bound accounts, radar and charts from a full payload',
   // 关键指标
   await expect(page.locator('.metric', { hasText: '总通过题数' })).toContainText('34');
   await expect(page.locator('.metric', { hasText: '总提交记录' })).toContainText('92');
-  await expect(page.locator('.metric', { hasText: '活跃天数' })).toContainText('17');
+  // 「训练活跃天数」是智能体卡片的同名近似指标，正则锚定避免歧义。
+  await expect(page.locator('.metric').filter({ hasText: /^活跃天数/ })).toContainText('17');
   await expect(page.locator('.metric', { hasText: 'Codeforces' })).toContainText('1543');
   // 账号卡：洛谷显示官方通过数
   const luoguCard = page.locator('.account-card', { hasText: '洛谷' });

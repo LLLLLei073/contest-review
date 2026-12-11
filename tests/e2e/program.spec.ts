@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { acceptConfirm } from './helpers/confirm';
+import { route } from './helpers/navigate';
 import { Store } from '../../server/store';
 import { ProgramService } from '../../shared/program-service';
 import { programNamespace } from '../../shared/program-domain';
@@ -73,7 +74,7 @@ test('long-run program: wizard preview of all days, confirm feeds today, swap re
   await page.getByRole('button', { name: '恢复此备份' }).click();
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('program_browser');
-  await page.goto(base + 'classic');
+  await page.goto(route(info.project.name === 'pages', '/classic'));
   await page.getByRole('button', { name: '计划', exact: true }).click();
   // 向导默认折叠：先开启再走 7 天流程。
   await page.getByRole('button', { name: '开启长期计划' }).click();
@@ -81,7 +82,7 @@ test('long-run program: wizard preview of all days, confirm feeds today, swap re
   await expect(page.getByRole('button', { name: '分析并生成全部 7 天预览' })).toBeEnabled();
   await page.getByRole('button', { name: '分析并生成全部 7 天预览' }).click();
   await expect(page.locator('.program-day')).toHaveCount(7);
-  await expect(page.getByText('PREVIEW · 待确认')).toBeVisible();
+  await expect(page.locator('.program-overview-state').filter({ hasText: '待确认' })).toBeVisible();
   const firstDayNames = await page
     .locator('.program-day')
     .first()
@@ -89,7 +90,7 @@ test('long-run program: wizard preview of all days, confirm feeds today, swap re
     .allTextContents();
   assertGte(firstDayNames.length, 6);
   await page.getByRole('button', { name: '采纳生效' }).click();
-  await expect(page.getByText('ACTIVE · 进行中')).toBeVisible();
+  await expect(page.locator('.program-overview-state').filter({ hasText: '进行中' })).toBeVisible();
   await expect(page.locator('.program-today')).toContainText('今天（第 1 天）');
   await page.getByRole('button', { name: '今日题单', exact: true }).click();
   await expect
@@ -121,9 +122,9 @@ test('mid-program calibration raises remaining bands after strong completion', a
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('program_calibrate');
   page.on('dialog', (dialog) => dialog.accept());
-  await page.goto(base + 'classic');
+  await page.goto(route(info.project.name === 'pages', '/classic'));
   await page.getByRole('button', { name: '计划', exact: true }).click();
-  await expect(page.getByText('ACTIVE · 进行中')).toBeVisible();
+  await expect(page.locator('.program-overview-state').filter({ hasText: '进行中' })).toBeVisible();
   await expect(page.getByText(/前半程完成率 100%/)).toBeVisible();
   // 时间线默认折叠，展开后才能读取各天难度与校准标记。
   await page.locator('.program-timeline-wrap summary').click();
@@ -137,7 +138,7 @@ test('mid-program calibration raises remaining bands after strong completion', a
     );
   assertGte(remainingBefore.length, 4);
   await page.getByRole('button', { name: '校准剩余计划' }).click();
-  await expect(page.getByText('ACTIVE · 进行中')).toBeVisible();
+  await expect(page.locator('.program-overview-state').filter({ hasText: '进行中' })).toBeVisible();
   await expect(page.getByText(/校准后/).first()).toBeVisible();
   // 校准把剩余天难度整体 +100：第 4 天起 preferred 文案应高于校准前。
   const remainingAfter = await page
@@ -184,7 +185,7 @@ test('completed program renders the summary report with radar comparison', async
   await page.getByRole('button', { name: '恢复此备份' }).click();
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('program_report');
-  await page.goto(base + 'classic');
+  await page.goto(route(info.project.name === 'pages', '/classic'));
   await page.getByRole('button', { name: '计划', exact: true }).click();
   await expect(page.getByText('计划总结报告')).toBeVisible();
   await expect(page.locator('.program-radar svg').first()).toBeVisible();

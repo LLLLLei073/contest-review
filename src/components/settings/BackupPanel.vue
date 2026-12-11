@@ -3,6 +3,7 @@ import { ref, computed } from 'vue';
 import { Database, Download, Upload } from 'lucide-vue-next';
 import { api, notify, loadSettings, loadJob, job, recentChecks, browserMode } from '../../api';
 import { useConfirm } from '../../composables/useConfirm';
+import { runBackup, runBackupPrevious } from '../../agent/commands';
 import BackupSafety from './BackupSafety.vue';
 import { backupSummary } from '../../../shared/backup-summary';
 const { confirmDialog } = useConfirm();
@@ -40,15 +41,9 @@ async function download(previous = false) {
   busy.value = true;
   error.value = '';
   try {
-    const data = await api(previous ? '/backup/previous' : '/backup');
-    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `contest-review-${previous ? 'before-restore-' : ''}${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    if (!previous) await api('/training/backup-exported', {});
-    notify('已发起备份下载，请确认文件已保存');
+    // 备份实现只有一份：与 ⌘K、卡片 CTA 共用同一个 runXxx()。
+    if (previous) await runBackupPrevious();
+    else await runBackup();
   } catch (e) {
     error.value = (e as Error).message;
   } finally {

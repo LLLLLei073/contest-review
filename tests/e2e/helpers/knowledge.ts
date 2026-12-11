@@ -73,7 +73,5 @@ export async function prepare(page: Page, pages: boolean) {
   await expect(page.locator('.profile-chip')).toContainText('knowledge_reader');
   await page.goto(target(pages, '/knowledge'));
   await expect(page.getByLabel('搜索知识与经验')).toBeVisible();
-  const reward = page.getByRole('button', { name: '关闭成长奖励', exact: true });
-  if (await reward.isVisible()) await reward.click();
   return cards;
 }

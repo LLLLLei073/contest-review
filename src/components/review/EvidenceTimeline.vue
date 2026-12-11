@@ -46,7 +46,7 @@ const labels = {
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   margin: 20px 0;
 }
 .evidence-timeline ol {
@@ -69,12 +69,12 @@ const labels = {
   margin: 0 0 8px;
 }
 .evidence-timeline p {
-  font-size: 13px;
+  font-size: var(--text-base);
   line-height: 1.8;
   overflow-wrap: anywhere;
 }
 .evidence-timeline a {
-  font-size: 13px;
+  font-size: var(--text-base);
 }
 @media (max-width: 650px) {
   .evidence-timeline li {

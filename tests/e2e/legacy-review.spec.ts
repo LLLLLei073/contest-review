@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { acceptConfirm } from './helpers/confirm';
+import { route } from './helpers/navigate';
 import { Store } from '../../server/store';
 import { localDay } from '../../shared/core-store';
 import type { CFSubmission } from '../../shared/domain';
@@ -67,7 +68,7 @@ test('restored legacy review state shows completed evaluation and explains incom
   await acceptConfirm(page);
   // 恢复是异步落盘：等完成提示再跳转，否则读到的还是旧数据。
   await expect(page.getByText(/恢复成功|备份恢复完成/).first()).toBeVisible();
-  await page.goto(info.project.name === 'pages' ? './#/classic' : '/classic');
+  await page.goto(route(info.project.name === 'pages', '/classic'));
   const reviewed = page.locator('.daily-panel').first().locator('.daily-task');
   await expect(reviewed).toHaveCount(2);
   await expect(reviewed.nth(0)).toHaveAttribute('data-phase', 'done');

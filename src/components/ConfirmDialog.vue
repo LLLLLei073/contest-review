@@ -15,6 +15,7 @@ watch(
 </script>
 <template>
   <dialog
+    v-if="open"
     ref="dialog"
     class="confirm-dialog"
     aria-label="操作确认"
@@ -38,7 +39,7 @@ watch(
   background: var(--paper, canvas);
 }
 .confirm-dialog::backdrop {
-  background: color-mix(in srgb, var(--accent-soft, #000) 33%, transparent);
+  background: color-mix(in srgb, var(--accent-soft) 33%, transparent);
   backdrop-filter: blur(3px);
 }
 .confirm-dialog p {

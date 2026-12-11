@@ -11,14 +11,12 @@ test('AcM judge bridge: settings roundtrip, sync lands submissions and review st
   test.skip(testInfo.project.name === 'pages', 'browser mode has no local server to bridge to');
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: '今日训练' })).toBeVisible();
-  await page.locator('.profile-chip').click();
+  // 账号绑定入口在详情页页头的账号 chip 上（首页不再有账号入口）。
+  await page.goto('/settings');
   await page.getByLabel('Codeforces Handle').fill('acm_tester');
   await page.getByRole('button', { name: '绑定用户名' }).click();
   await expect(page.locator('.profile-chip')).toContainText('acm_tester');
 
-  await page.goto('/settings');
   await page.getByRole('button', { name: '测评机联动' }).click();
   const card = page.getByRole('region', { name: '测评机联动' });
   await expect(card).toBeVisible();

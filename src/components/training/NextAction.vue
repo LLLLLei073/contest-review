@@ -77,7 +77,9 @@ async function resume(row: TrainingContinuation) {
       <CheckCircle2 v-if="action.kind === 'complete'" :size="23" /><Compass v-else :size="23" />
     </div>
     <div class="next-action-copy">
-      <span class="eyebrow">{{ action.kind === 'complete' ? '今日收获' : '下一步 · 从这里继续' }}</span>
+      <p class="next-action-state">
+        {{ action.kind === 'complete' ? '今日收获' : '下一步 · 从这里继续' }}
+      </p>
       <h2>{{ action.title }}</h2>
       <p>{{ action.reason }}</p>
     </div>
@@ -133,6 +135,11 @@ async function resume(row: TrainingContinuation) {
 .next-action-copy {
   min-width: 0;
   flex: 1;
+}
+.next-action-state {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 .next-action h2 {
   font-size: 18px;

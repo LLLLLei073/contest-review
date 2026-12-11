@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { acceptConfirm } from './helpers/confirm';
+import { route } from './helpers/navigate';
 import { Store } from '../../server/store';
 import type { CFSubmission } from '../../shared/domain';
 
@@ -56,7 +57,7 @@ test('weekly goal, recommendation, upsolve, statistics and CF simulation survive
   await page.getByRole('button', { name: '恢复此备份' }).click();
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('weekly_tester');
-  await page.goto(info.project.name === 'pages' ? './#/classic' : '/classic');
+  await page.goto(route(info.project.name === 'pages', '/classic'));
   await expect(page.getByText('请选择本周方向')).toBeVisible();
   await expect(page.locator('.daily-panel').nth(1).locator('.daily-task')).toHaveCount(0);
   // 学习方向在计划工作台设定（唯一方向入口，一次保存同时写偏好与领域）。
@@ -80,25 +81,25 @@ test('weekly goal, recommendation, upsolve, statistics and CF simulation survive
     (await page.locator('.daily-panel').nth(1).locator('.daily-task').last().boundingBox())!.y,
   ).toBeLessThan(400 + taskCount * 120);
   await page.screenshot({ path: info.outputPath('weekly-dashboard-desktop.png'), fullPage: true });
-  await page.goto(info.project.name === 'pages' ? './#/contests' : '/contests');
+  await page.goto(route(info.project.name === 'pages', '/contests'));
   await page
     .getByRole('button', { name: /Weekly Fixture Round/ })
     .first()
     .click();
   await page.getByRole('button', { name: '未 AC 题加入补题清单' }).click();
-  await page.goto(base + 'insights');
-  await page.getByRole('link', { name: '训练统计', exact: true }).click();
+  await page.goto('/insights');
+  await page.goto(route(info.project.name === 'pages', '/statistics'));
   await expect(page.locator('.statistics-metrics')).toBeVisible();
   expect((await page.locator('.statistics-mastery').boundingBox())!.y).toBeLessThan(1000);
-  await page.goto(info.project.name === 'pages' ? './#/contests' : '/contests');
+  await page.goto(route(info.project.name === 'pages', '/contests'));
   await page.getByRole('button', { name: /赛后补题/ }).click();
   await expect(page.getByRole('heading', { name: '赛后补题清单' })).toBeVisible();
   await expect(page.getByText('Old B', { exact: true })).toBeVisible();
-  await page.goto(info.project.name === 'pages' ? './#/settings' : '/settings');
+  await page.goto(route(info.project.name === 'pages', '/settings'));
   await page.getByRole('button', { name: '同步状态' }).click();
   await expect(page.getByRole('heading', { name: '数据健康' })).toBeVisible();
   await page.screenshot({ path: info.outputPath('weekly-statistics-desktop.png'), fullPage: true });
-  await page.goto(info.project.name === 'pages' ? './#/contests' : '/contests');
+  await page.goto(route(info.project.name === 'pages', '/contests'));
   await page.getByRole('button', { name: 'CF 模拟赛', exact: true }).click();
   await page.getByLabel('搜索模拟赛').fill('Weekly Fixture');
   await page.getByRole('button', { name: /Weekly Fixture Round · #4100/ }).click();
@@ -110,7 +111,10 @@ test('weekly goal, recommendation, upsolve, statistics and CF simulation survive
   await page.locator('.report-deep-dive summary').click();
   await expect(page.locator('.report-deep-dive .upsolve-row').filter({ hasText: '手动记录' })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('main h1').first()).toBeVisible();
+  // 详情页没有常驻底部导航：窄屏下的入口由 ⌘K 承担。
+  await page.keyboard.press('Control+k');
+  await expect(page.getByRole('option', { name: /^设置与数据/ })).toBeVisible();
+  await page.keyboard.press('Escape');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('weekly-simulation-mobile.png'), fullPage: true });
 });
@@ -144,7 +148,7 @@ test('plan workspace goal editor keeps today fixed until saved and supports fail
   await page.getByRole('button', { name: '恢复此备份' }).click();
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('goal_scene_tester');
-  await page.goto(info.project.name === 'pages' ? './#/classic' : '/classic');
+  await page.goto(route(info.project.name === 'pages', '/classic'));
   await page.getByRole('button', { name: '计划', exact: true }).click();
   const directionCard = page.locator('.planning-options');
   await expect(directionCard).toBeVisible();

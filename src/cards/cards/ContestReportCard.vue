@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import Metric from '../../components/Metric.vue';
 import type { ContestReportPayload } from '../../../shared/agent-tools';
 import type { ContestPerformance } from '../../../shared/contest-performance';
 
@@ -19,15 +20,14 @@ const levelClass: Record<Signal['level'], string> = { info: 'is-info', watch: 'i
 
 <template>
   <div class="agent-card-body">
-    <div class="agent-stats">
-      <div class="agent-stat"><small>最近比赛</small><strong>{{ totals.contests }}</strong></div>
-      <div class="agent-stat"><small>已写复盘</small><strong>{{ totals.reviewed }}</strong></div>
-      <div class="agent-stat"><small>待补题</small><strong>{{ totals.upsolvePending }}</strong></div>
-      <div class="agent-stat">
-        <small>Rating 合计</small>
-        <strong>{{ trend?.delta == null ? '—' : (trend.delta >= 0 ? '+' : '') + trend.delta }}</strong>
-      </div>
-    </div>
+    <!-- 单一 hero 指标取代四个等权小卡：数字是重点，说明文字退到次要层。 -->
+    <Metric
+      label="关联比赛"
+      :value="totals.contests"
+      :hint="`已写复盘 ${totals.reviewed} 场 · 待补题 ${totals.upsolvePending} 题${
+        trend?.delta == null ? '' : ` · Rating ${trend.delta >= 0 ? '+' : ''}${trend.delta}`
+      }`"
+    />
 
     <section v-if="signals.length" aria-label="赛时观察">
       <ul class="agent-card-list">
