@@ -53,7 +53,17 @@ export async function browserApi<T>(path: string, body?: unknown, method = 'GET'
       throw new Error('请等待当前同步或比赛分析完成');
   };
   const isWrite = !['GET', 'HEAD'].includes(method) && route !== '/ai/models';
-  if (isWrite) runtime.assertWritable();
+  // 自动后台请求不计入未落盘窗口：近期提交检查与自动学习调整都不是用户写的，
+  // 丢了会自己重跑；给它们弹「离开此网站？」只会打扰正常浏览（首页一挂载就会发这两条）。
+  const automatic = route === '/training/recent' || route === '/learning/agent';
+  let writeWindow = false;
+  if (isWrite) {
+    runtime.assertWritable();
+    if (!automatic) {
+      runtime.beginWrite(); // 从请求开始就计入未落盘窗口，守卫要覆盖「改了内存、还没落盘」的全过程
+      writeWindow = true;
+    }
+  }
   const aiReviewer = new AiReviewer();
   const aiConfig = (): AiConfig | null => {
     const raw = store.externalGet(AI_CONFIG_NAMESPACE, AI_CONFIG_KEY);
@@ -539,6 +549,8 @@ export async function browserApi<T>(path: string, body?: unknown, method = 'GET'
             .join('；'),
       );
     throw error;
+  } finally {
+    if (writeWindow) runtime.endWrite();
   }
 }
 import { resolveAiConfiguration } from '../../shared/ai-configuration';

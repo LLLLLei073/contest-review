@@ -145,6 +145,17 @@ export class BrowserRuntime {
   assertWritable() {
     if (this.storageError) throw new Error(this.storageError);
   }
+  /**
+   * 写请求的「未落盘窗口」。flush() 自己那份计数只覆盖落盘阶段，而写路由会先改内存里的 SQLite、
+   * 中间可能 await（网络 / 模型调用）、最后才落盘；这段区间内整页卸载同样会丢数据，
+   * 所以守卫要覆盖整个写请求，而不只是 flush() 那一段。
+   */
+  beginWrite() {
+    this.pendingWrites++;
+  }
+  endWrite() {
+    if (this.pendingWrites > 0) this.pendingWrites--;
+  }
   async previousBackup() {
     return read<unknown>(this.db, 'before-restore');
   }
