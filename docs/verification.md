@@ -254,3 +254,21 @@ C4 留下的缺口：守卫只覆盖落盘阶段，不覆盖「内存态已改�
 - `vue-tsc --noEmit` 通过；283 项单测 282 通过 / 1 跳过 / 0 失败（断言口径未改）。
 - `npm run build` 与 `npm run build:pages` 均通过。
 - 本地浏览器测试 73 项全绿；Pages 浏览器测试 74 项：65 通过 / 9 跳过 / 0 失败。
+
+## 2026-12-11 UI 全面升级 S0：渲染适配器与基线
+
+渲染适配器 `.design/render.adapter.json` 已接入并通过 `adapter_check`（无警告）。三条命令均实跑成功：
+
+- `node .design/tools/render.mjs` —— 构建 Pages 产物并起 preview，输出 `READY http://127.0.0.1:4173/contest-review/`。
+- `node .design/tools/capture.mjs --route /my --seed` —— 先恢复确定性种子数据再截图，产物 `.design/artifacts/smoke-my-light.png`。
+- `node .design/tools/regions.mjs --route /my` —— 输出可指认区域的包围盒（本次命中 `tab-bar` / `main` / `metrics`）。
+
+种子数据由 `npx tsx .design/tools/seed.ts` 生成（`.design/fixtures/seed-backup.json`，备份版本 13：两场比赛、12 道手动题、每周目标与一条已完成的同步任务）。
+
+基线（提交 `5f3d760`，本阶段未改动任何产品代码）：
+
+- 单测 283 项：282 通过 / 1 跳过 / 0 失败。
+- 本地浏览器测试 73 项全绿；Pages 浏览器测试 74 项：65 通过 / 9 跳过 / 0 失败。
+- 量化闸门新增 `pre-upgrade` 段（`docs/verification/sigma-metrics.json`）：首页描边卡 0 / 阴影 0 / 实心 CTA 0；`/battle` 1 / 1；`/contests` 2 / 2；`/my` 4 / 4；`/settings` 1 / 1；静态扫描硬编码 hex 0 个文件、禁用字号 0 个文件。
+
+补一处口径修正：此前把「描边卡片 0、阴影容器 0」当作全站闸门，实测只有首页成立，其余路由本来就有描边卡片与阴影。S6 重写闸门时以这份实测基线为准。

@@ -1144,5 +1144,222 @@
         "index.html (theme-color：meta 标签不能引用 CSS 变量)"
       ]
     }
+  },
+  "pre-upgrade": {
+    "label": "pre-upgrade",
+    "generatedAt": "2026-12-11T10:20:18.090Z",
+    "routes": {
+      "light/": {
+        "sidebarEntries": 0,
+        "asideCount": 0,
+        "sidebarClassCount": 0,
+        "tabBarItems": 3,
+        "buttons": 1,
+        "viewportButtons": 1,
+        "outlinedCards": 0,
+        "shadowedContainers": 0,
+        "zoneBars": 0,
+        "homeBottom": 0,
+        "navIcons": 3,
+        "strokeWidths": [
+          "1.5"
+        ],
+        "solidCtas": 0,
+        "legacyPrimaries": 0,
+        "ctaSends": 1,
+        "agentMarks": 0,
+        "forbidden": []
+      },
+      "light/battle": {
+        "sidebarEntries": 0,
+        "asideCount": 0,
+        "sidebarClassCount": 0,
+        "tabBarItems": 3,
+        "buttons": 0,
+        "viewportButtons": 0,
+        "outlinedCards": 1,
+        "shadowedContainers": 1,
+        "zoneBars": 0,
+        "homeBottom": 0,
+        "navIcons": 3,
+        "strokeWidths": [
+          "1.5"
+        ],
+        "solidCtas": 0,
+        "legacyPrimaries": 0,
+        "ctaSends": 0,
+        "agentMarks": 0,
+        "forbidden": []
+      },
+      "light/contests": {
+        "sidebarEntries": 0,
+        "asideCount": 0,
+        "sidebarClassCount": 0,
+        "tabBarItems": 0,
+        "buttons": 9,
+        "viewportButtons": 9,
+        "outlinedCards": 2,
+        "shadowedContainers": 2,
+        "zoneBars": 0,
+        "homeBottom": 0,
+        "navIcons": 0,
+        "strokeWidths": [],
+        "solidCtas": 0,
+        "legacyPrimaries": 0,
+        "ctaSends": 0,
+        "agentMarks": 0,
+        "forbidden": []
+      },
+      "light/my": {
+        "sidebarEntries": 0,
+        "asideCount": 0,
+        "sidebarClassCount": 0,
+        "tabBarItems": 3,
+        "buttons": 4,
+        "viewportButtons": 4,
+        "outlinedCards": 4,
+        "shadowedContainers": 4,
+        "zoneBars": 0,
+        "homeBottom": 0,
+        "navIcons": 3,
+        "strokeWidths": [
+          "1.5"
+        ],
+        "solidCtas": 0,
+        "legacyPrimaries": 0,
+        "ctaSends": 0,
+        "agentMarks": 0,
+        "forbidden": []
+      },
+      "light/settings": {
+        "sidebarEntries": 0,
+        "asideCount": 0,
+        "sidebarClassCount": 0,
+        "tabBarItems": 0,
+        "buttons": 32,
+        "viewportButtons": 18,
+        "outlinedCards": 1,
+        "shadowedContainers": 1,
+        "zoneBars": 0,
+        "homeBottom": 0,
+        "navIcons": 0,
+        "strokeWidths": [],
+        "solidCtas": 0,
+        "legacyPrimaries": 7,
+        "ctaSends": 0,
+        "agentMarks": 0,
+        "forbidden": []
+      },
+      "dark/": {
+        "sidebarEntries": 0,
+        "asideCount": 0,
+        "sidebarClassCount": 0,
+        "tabBarItems": 3,
+        "buttons": 1,
+        "viewportButtons": 1,
+        "outlinedCards": 0,
+        "shadowedContainers": 0,
+        "zoneBars": 0,
+        "homeBottom": 0,
+        "navIcons": 3,
+        "strokeWidths": [
+          "1.5"
+        ],
+        "solidCtas": 0,
+        "legacyPrimaries": 0,
+        "ctaSends": 1,
+        "agentMarks": 0,
+        "forbidden": []
+      },
+      "dark/battle": {
+        "sidebarEntries": 0,
+        "asideCount": 0,
+        "sidebarClassCount": 0,
+        "tabBarItems": 3,
+        "buttons": 0,
+        "viewportButtons": 0,
+        "outlinedCards": 1,
+        "shadowedContainers": 1,
+        "zoneBars": 0,
+        "homeBottom": 0,
+        "navIcons": 3,
+        "strokeWidths": [
+          "1.5"
+        ],
+        "solidCtas": 0,
+        "legacyPrimaries": 0,
+        "ctaSends": 0,
+        "agentMarks": 0,
+        "forbidden": []
+      },
+      "dark/contests": {
+        "sidebarEntries": 0,
+        "asideCount": 0,
+        "sidebarClassCount": 0,
+        "tabBarItems": 0,
+        "buttons": 9,
+        "viewportButtons": 9,
+        "outlinedCards": 2,
+        "shadowedContainers": 2,
+        "zoneBars": 0,
+        "homeBottom": 0,
+        "navIcons": 0,
+        "strokeWidths": [],
+        "solidCtas": 0,
+        "legacyPrimaries": 0,
+        "ctaSends": 0,
+        "agentMarks": 0,
+        "forbidden": []
+      },
+      "dark/my": {
+        "sidebarEntries": 0,
+        "asideCount": 0,
+        "sidebarClassCount": 0,
+        "tabBarItems": 3,
+        "buttons": 4,
+        "viewportButtons": 4,
+        "outlinedCards": 4,
+        "shadowedContainers": 4,
+        "zoneBars": 0,
+        "homeBottom": 0,
+        "navIcons": 3,
+        "strokeWidths": [
+          "1.5"
+        ],
+        "solidCtas": 0,
+        "legacyPrimaries": 0,
+        "ctaSends": 0,
+        "agentMarks": 0,
+        "forbidden": []
+      },
+      "dark/settings": {
+        "sidebarEntries": 0,
+        "asideCount": 0,
+        "sidebarClassCount": 0,
+        "tabBarItems": 0,
+        "buttons": 32,
+        "viewportButtons": 18,
+        "outlinedCards": 1,
+        "shadowedContainers": 1,
+        "zoneBars": 0,
+        "homeBottom": 0,
+        "navIcons": 0,
+        "strokeWidths": [],
+        "solidCtas": 0,
+        "legacyPrimaries": 7,
+        "ctaSends": 0,
+        "agentMarks": 0,
+        "forbidden": []
+      }
+    },
+    "sources": {
+      "hex": [],
+      "sizes": [],
+      "exempt": [
+        "src/styles/tokens.css",
+        "src/contest-card.ts",
+        "index.html (theme-color：meta 标签不能引用 CSS 变量)"
+      ]
+    }
   }
 }

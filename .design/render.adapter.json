@@ -1,0 +1,29 @@
+{
+  "adapterVersion": "1.0.0",
+  "platform": "web",
+  "stack": "Vue 3 + TypeScript + Vite（Pages 构建 + Playwright 截图）",
+  "artifactDir": ".design/artifacts",
+  "render": {
+    "mode": "build",
+    "command": "node .design/tools/render.mjs",
+    "baseUrl": "http://127.0.0.1:4173/contest-review/",
+    "readyTimeoutMs": 120000
+  },
+  "capture": {
+    "command": "node .design/tools/capture.mjs",
+    "outputs": ["png"],
+    "viewports": [
+      { "name": "desktop", "width": 1440, "height": 1000, "scale": 1 },
+      { "name": "tablet", "width": 768, "height": 960, "scale": 1 },
+      { "name": "mobile", "width": 390, "height": 844, "scale": 1 }
+    ]
+  },
+  "identifyRegions": {
+    "command": "node .design/tools/regions.mjs",
+    "regions": ["tab-bar", "header", "main", "card", "composer", "chart", "metrics", "cta"]
+  },
+  "metadata": {
+    "limitations": [],
+    "notes": "Pages 构建产物 + vite preview；路由为 hash 路由（#/<path>）。capture 支持 --route/--theme/--viewport/--css/--seed/--full，regions 输出 CSS 像素包围盒。"
+  }
+}
