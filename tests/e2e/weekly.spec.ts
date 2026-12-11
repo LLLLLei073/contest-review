@@ -87,6 +87,9 @@ test('weekly goal, recommendation, upsolve, statistics and CF simulation survive
     .first()
     .click();
   await page.getByRole('button', { name: '未 AC 题加入补题清单' }).click();
+  // 等应用自己的完成信号再跳页：浏览器存储模式下补题写入要落盘后才算完成，
+  // 提示出现即代表写入已提交（workflow.spec.ts 的「保存比赛复盘」同样等提示）。
+  await expect(page.getByText(/已将 \d+ 道未 AC 题加入补题清单/).first()).toBeVisible();
   await page.goto('/insights');
   await page.goto(route(info.project.name === 'pages', '/statistics'));
   await expect(page.locator('.statistics-metrics')).toBeVisible();
