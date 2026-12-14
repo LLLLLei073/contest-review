@@ -10,6 +10,8 @@ export default defineConfig(({ mode }) => ({
     // Boolean twin of VITE_STORAGE_MODE: written as a literal at branch sites so the
     // server build can dead-code-eliminate the browser-mode dynamic imports.
     'import.meta.env.VITE_BROWSER': JSON.stringify(mode === 'pages'),
+    // 构建版本号：页面拿它和服务器上的 version.json 比对，判断自己是不是旧壳。
+    'import.meta.env.VITE_BUILD_ID': JSON.stringify(process.env.BUILD_ID || ''),
   },
   build: { outDir: mode === 'pages' ? 'dist-pages' : 'dist' },
   server: { proxy: { '/api': 'http://127.0.0.1:3210' } },

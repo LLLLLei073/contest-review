@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { agentTool, type AgentTool } from './astra-model.js';
 import { planningDateSchema } from './planning-domain.js';
+import type { ArtifactKind } from './artifact-domain.js';
 import type { ContestPerformance } from './contest-performance.js';
 import type { GrowthSummary } from './growth-domain.js';
 import type { InsightsPayload } from './insights.js';
@@ -111,6 +112,71 @@ export const readToolLabels: Record<ReadToolName, string> = {
   contest_report: '比赛复盘',
   training_stats: '数据中心',
 };
+
+/** 直调通道专有的两个工具的显示名。 */
+export const directToolLabels: Record<DirectOnlyToolName, string> = {
+  problem_detail: '题目详情',
+  monthly_report: '月度报告',
+};
+
+/** 全部直调工具的显示名：对话里的工具轨迹行用它。 */
+export const toolLabels: Record<string, string> = { ...readToolLabels, ...directToolLabels };
+
+/** 工具名 → 界面显示名；未知工具原样返回。 */
+export function toolLabel(name: string): string {
+  return toolLabels[name] ?? name;
+}
+
+/**
+ * 卡片种类 → 产出它的直调工具名。
+ *
+ * 对话里的轨迹行显示「调用了什么工具」，不是卡片标题。
+ */
+export const artifactToolNames: Partial<Record<ArtifactKind, string>> = {
+  'training-day': 'home_briefing',
+  'problem-list': 'problem_query',
+  'problem-detail': 'problem_detail',
+  radar: 'mastery_radar',
+  plan: 'plan_today',
+  stats: 'evidence_snapshot',
+  insights: 'training_stats',
+  'contest-report': 'contest_report',
+  monthly: 'monthly_report',
+  'knowledge-card': 'knowledge_query',
+};
+
+/**
+ * 卡片种类 → 承载这份数据的页面。
+ *
+ * 对话里不再渲染卡片本体，只给一行工具轨迹；想看数据就跳到对应页面。
+ */
+export function artifactRoute(kind: ArtifactKind, payload?: unknown): string | null {
+  switch (kind) {
+    case 'training-day':
+      return '/classic';
+    case 'problem-list':
+      return '/problems';
+    case 'problem-detail': {
+      const key = (payload as { problem?: { key?: string } } | undefined)?.problem?.key;
+      return key ? '/problems/' + encodeURIComponent(key) : '/problems';
+    }
+    case 'radar':
+    case 'stats':
+      return '/statistics';
+    case 'monthly':
+      return '/statistics?view=monthly';
+    case 'insights':
+      return '/insights';
+    case 'contest-report':
+      return '/contests';
+    case 'knowledge-card':
+      return '/knowledge';
+    case 'plan':
+      return '/classic?view=plan';
+    default:
+      return null;
+  }
+}
 
 /**
  * 生成模型可见的工具清单。执行闭包由调用方注入，

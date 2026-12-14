@@ -20,3 +20,4 @@ playwright-report/
 .electron-builder-cache/
 electron-dist/
 desktop-dist/
+.deploy-source/

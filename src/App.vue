@@ -6,6 +6,7 @@ import CommandPalette from './components/CommandPalette.vue';
 import ConfirmDialog from './components/ConfirmDialog.vue';
 import { startGrowth } from './growth';
 import { loadSettings, loadJob, settings, toasts, dismissToast, browserMode } from './api';
+import { startUpdateWatcher } from './app-version';
 import { navigation } from './navigation';
 import { MARK_STROKE, MARK_VIEWBOX, navMarks } from './brand/marks';
 import { useSpringValues } from './motion';
@@ -26,11 +27,14 @@ const initialized = ref(false);
 const palette = ref<InstanceType<typeof CommandPalette> | null>(null);
 let poll: ReturnType<typeof setInterval>;
 let stopGrowth: (() => void) | undefined;
+let stopUpdateWatcher: (() => void) | undefined;
 
 onMounted(async () => {
   await nextTick();
   // 导航不等待初始化：底部三段先出现，用户随时可以换页。
   measureTab(true);
+  // 版本自检：发现自己不是最新版时提示刷新（离线时静默）。
+  stopUpdateWatcher = startUpdateWatcher();
   try {
     // 两份初始化数据互不依赖，并行拉取让首屏更早渲染
     await Promise.all([loadSettings(), loadJob()]);
@@ -68,6 +72,7 @@ watch([() => route.path, initialized], async ([path, ready], [previousPath]) => 
 });
 onUnmounted(() => {
   stopGrowth?.();
+  stopUpdateWatcher?.();
   clearInterval(poll);
   window.removeEventListener('astra:run-tool', onRunTool);
 });

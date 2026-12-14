@@ -310,20 +310,277 @@ test('proactive advice is opt in, deduplicated, dismissible and limited to two d
     f.store.close();
   }
 });
-test('model call limit stops repeated tool requests without fabricating completion', async () => {
-  const f = fixture(() => ({
-    role: 'assistant',
-    content: '',
-    tool_calls: [
-      { id: crypto.randomUUID(), type: 'function', function: { name: 'learning_snapshot', arguments: '{}' } },
-    ],
-  }));
+test('model call limit stops repeated tool requests and still ends with an answer', async () => {
+  // 模型一直要工具；只有在请求里没有 tools 时才肯写正文。
+  const f = fixture((b) =>
+    b.tools?.length
+      ? {
+          role: 'assistant',
+          content: '',
+          tool_calls: [
+            {
+              id: crypto.randomUUID(),
+              type: 'function',
+              function: { name: 'learning_snapshot', arguments: '{}' },
+            },
+          ],
+        }
+      : { role: 'assistant', content: '已根据已经读取的学习记录给出结论。' },
+  );
   try {
     const s = await session(f.service);
-    const e = await run(f.service, s.id);
-    assert.equal(e.at(-1)?.type, 'error');
-    assert.ok(f.requests.length <= 6);
-    assert.equal((f.service.records().find((r) => r.kind === 'run') as { status: string }).status, 'failed');
+    const events = await run(f.service, s.id);
+    // 预算与轮次都是闸门，不是死刑：这一轮仍然要有回答。
+    assert.equal(events.at(-1)?.type, 'complete');
+    assert.ok(f.requests.length <= 9);
+    const message = f.service.records().find((r) => r.kind === 'message' && r.role === 'assistant');
+    assert.ok(message && message.kind === 'message');
+    assert.match(message.content, /已经读取的学习记录/);
+  } finally {
+    f.store.close();
+  }
+});
+
+test('tool budget exhaustion refuses new tools but still delivers an answer', async () => {
+  // 每次三个新工具调用：缓存不命中，工具预算会在第 13 次被拒。
+  let round = 0;
+  const f = fixture((b) => {
+    if (!b.tools?.length) return { role: 'assistant', content: '已用现有数据给出结论。' };
+    return {
+      role: 'assistant',
+      content: '',
+      tool_calls: [0, 1, 2].map(() => {
+        round++;
+        return {
+          id: 'call-' + round,
+          type: 'function',
+          function: { name: 'learning_snapshot', arguments: JSON.stringify({ round }) },
+        };
+      }),
+    };
+  });
+  try {
+    const s = await session(f.service);
+    const events = await run(f.service, s.id, '总结一下我的情况');
+    assert.equal(events.at(-1)?.type, 'complete');
+    assert.ok(!events.some((e) => e.type === 'error'));
+    const message = f.service.records().find((r) => r.kind === 'message' && r.role === 'assistant');
+    assert.ok(message && message.kind === 'message');
+    // 触到上限要如实记录：回答基于已读取的数据，不假装读全了。
+    assert.equal(message.limited, true);
+    assert.ok(message.tools.length > 0);
+    assert.equal(message.tools[0].name, '学习概况');
+    // 模型收到过「不要再调用工具」的提示，而不是一句无出处的报错。
+    const refusal = f.requests
+      .flatMap((r) => r.messages)
+      .find((m) => m.role === 'tool' && m.content.includes('本轮工具调用次数已达上限'));
+    assert.ok(refusal, '预算耗尽时应告知模型不要再调用工具');
+  } finally {
+    f.store.close();
+  }
+});
+
+test('conversation records persist: sessions are titled, counted, renamable and keep tool traces', async () => {
+  const f = fixture((b) =>
+    b.messages.at(-1)?.role === 'tool'
+      ? { role: 'assistant', content: '已按真实记录给出结论。' }
+      : {
+          role: 'assistant',
+          content: '',
+          tool_calls: [
+            { id: 'snapshot', type: 'function', function: { name: 'learning_snapshot', arguments: '{}' } },
+          ],
+        },
+  );
+  try {
+    const s = await session(f.service);
+    await run(f.service, s.id, '帮我看看这周的训练安排');
+    const list = (await f.service.route('sessions', 'GET')) as (Extract<AgentRecord, { kind: 'session' }> & {
+      messageCount?: number;
+      lastActivityAt?: string;
+    })[];
+    const target = list.find((x) => x.id === s.id)!;
+    // 首条用户消息给会话起名：历史列表要能一眼认出这段对话。
+    assert.match(target.title, /帮我看看这周的训练安排/);
+    assert.equal(target.messageCount, 2);
+    assert.ok(target.lastActivityAt);
+    const renamed = (await f.service.route('session', 'PUT', {
+      id: s.id,
+      title: '本周安排',
+    })) as Extract<AgentRecord, { kind: 'session' }>;
+    assert.equal(renamed.title, '本周安排');
+    // 工具轨迹随消息落库：刷新后对话里仍能看到调用过什么。
+    const message = f.service.records().find((r) => r.kind === 'message' && r.role === 'assistant');
+    assert.ok(message && message.kind === 'message');
+    assert.equal(message.tools.length, 1);
+    assert.equal(message.tools[0].name, '学习概况');
+  } finally {
+    f.store.close();
+  }
+});
+
+test('同一轮里重复请求同一工具只显示一条轨迹', async () => {
+  // 模型连着两次要同一个工具、同一组参数：服务端复用结果，
+  // 但对话里不该出现两条一模一样的轨迹。
+  let toolRounds = 0;
+  const f = fixture((b) => {
+    if (b.messages.at(-1)?.role === 'tool') return { role: 'assistant', content: '已给出结论。' };
+    toolRounds++;
+    return {
+      role: 'assistant',
+      content: '',
+      tool_calls: [
+        {
+          id: 'call-' + toolRounds,
+          type: 'function',
+          function: { name: 'learning_snapshot', arguments: '{}' },
+        },
+      ],
+    };
+  });
+  try {
+    const s = await session(f.service);
+    await run(f.service, s.id, '再看一次');
+    const message = f.service.records().find((r) => r.kind === 'message' && r.role === 'assistant');
+    assert.ok(message && message.kind === 'message');
+    // 轨迹只有一条：缓存命中不再新增轨迹行。
+    assert.equal(message.tools.length, 1);
+    assert.equal(message.tools[0].name, '学习概况');
+    // 分段序列里也只有一条工具段。
+    const toolSegments = message.segments.filter((s) => s.kind === 'tool');
+    assert.equal(toolSegments.length, 1);
+  } finally {
+    f.store.close();
+  }
+});
+
+test('工具轨迹与正文按真实顺序交错写入 segments', async () => {
+  const f = fixture((b) =>
+    b.messages.at(-1)?.role === 'tool'
+      ? { role: 'assistant', content: '这是基于真实记录的回答。' }
+      : {
+          role: 'assistant',
+          content: '',
+          tool_calls: [
+            { id: 'call-1', type: 'function', function: { name: 'learning_snapshot', arguments: '{}' } },
+          ],
+        },
+  );
+  try {
+    const s = await session(f.service);
+    await run(f.service, s.id, '我的进度如何');
+    const message = f.service.records().find((r) => r.kind === 'message' && r.role === 'assistant');
+    assert.ok(message && message.kind === 'message');
+    // 工具调用发生在回答之前：轨迹段应在正文段之前。
+    const kinds = message.segments.map((x) => x.kind);
+    assert.equal(kinds[0], 'tool');
+    assert.ok(kinds.includes('text'));
+    // 正文段拼接等于 content：两处内容不会走偏。
+    const joined = message.segments
+      .filter((x) => x.kind === 'text')
+      .map((x) => x.text ?? '')
+      .join('');
+    assert.equal(joined, message.content);
+    // 消息带上 runId：能与事件流对上。
+    assert.ok(message.runId);
+  } finally {
+    f.store.close();
+  }
+});
+
+test('timeline 接口返回该会话的有序事件流', async () => {
+  const f = fixture((b) =>
+    b.messages.at(-1)?.role === 'tool'
+      ? { role: 'assistant', content: '已给出结论。' }
+      : {
+          role: 'assistant',
+          content: '',
+          tool_calls: [
+            { id: 'call-1', type: 'function', function: { name: 'learning_snapshot', arguments: '{}' } },
+          ],
+        },
+  );
+  try {
+    const s = await session(f.service);
+    await run(f.service, s.id, '查一下');
+    const stream = (await f.service.route('timeline', 'GET', {}, { sessionId: s.id })) as {
+      id: string;
+      events: AgentEvent[];
+    }[];
+    assert.equal(stream.length, 1);
+    // 事件流里能看到工具调用与正文，顺序即发生顺序。
+    assert.ok(stream[0].events.some((e) => e.type === 'tool-end'));
+    assert.ok(stream[0].events.some((e) => e.type === 'text'));
+  } finally {
+    f.store.close();
+  }
+});
+
+test('同名工具读不同来源时摘要可区分，不会看起来像重复调用', async () => {
+  // 模型先后读「全部来源」与「Codeforces」的数据中心：
+  // 两次都是合法调用，但摘要必须能区分，否则像重复调用。
+  const sources = ['all', 'cf'];
+  let index = 0;
+  const f = fixture((b) => {
+    const toolResults = b.messages.filter((m: { role: string }) => m.role === 'tool');
+    if (toolResults.length >= sources.length) return { role: 'assistant', content: '已给出结论。' };
+    const source = sources[index++];
+    return {
+      role: 'assistant',
+      content: '',
+      tool_calls: [
+        {
+          id: 'stats-' + index,
+          type: 'function',
+          function: { name: 'training_stats', arguments: JSON.stringify({ source }) },
+        },
+      ],
+    };
+  });
+  try {
+    const s = await session(f.service);
+    await run(f.service, s.id, '看看数据中心');
+    const message = f.service.records().find((r) => r.kind === 'message' && r.role === 'assistant');
+    assert.ok(message && message.kind === 'message');
+    // 两次调用都留下轨迹（参数不同，是合法调用）。
+    assert.equal(message.tools.length, 2);
+    const summaries = message.tools.map((t) => t.summary ?? '');
+    assert.notEqual(summaries[0], summaries[1]);
+  } finally {
+    f.store.close();
+  }
+});
+test('同一轮里错题检索按不同状态各查一次：摘要能看出差在哪', async () => {
+  // 两次都是合法调用，但摘要必须能区分，否则用户会当成重复调用。
+  const statuses = ['pending', 'reviewing'];
+  let index = 0;
+  const f = fixture((b) => {
+    const toolResults = b.messages.filter((m: { role: string }) => m.role === 'tool');
+    if (toolResults.length >= statuses.length) return { role: 'assistant', content: '已给出结论。' };
+    const status = statuses[index++];
+    return {
+      role: 'assistant',
+      content: '',
+      tool_calls: [
+        {
+          id: 'wrong-' + index,
+          type: 'function',
+          function: { name: 'problem_query', arguments: JSON.stringify({ status }) },
+        },
+      ],
+    };
+  });
+  try {
+    const s = await session(f.service);
+    await run(f.service, s.id, '查一下错题');
+    const message = f.service.records().find((r) => r.kind === 'message' && r.role === 'assistant');
+    assert.ok(message && message.kind === 'message');
+    assert.equal(message.tools.length, 2);
+    const summaries = message.tools.map((t) => t.summary ?? '');
+    assert.notEqual(summaries[0], summaries[1]);
+    // 区分标记放在前面：界面只显示摘要开头 60 字。
+    assert.match(summaries[0], /^状态 /);
+    assert.match(summaries[1], /^状态 /);
   } finally {
     f.store.close();
   }
@@ -468,7 +725,10 @@ test('double encoded tool input is unwrapped once and unparseable input fails wi
     const s = await session(f.service);
     const events = await run(f.service, s.id, '把本周目标调成数学');
     assert.equal(events.at(-1)?.type, 'complete');
-    assert.ok(events.some((e) => e.type === 'proposal'), '双重编码的 input 应解开后正常生成提案');
+    assert.ok(
+      events.some((e) => e.type === 'proposal'),
+      '双重编码的 input 应解开后正常生成提案',
+    );
   } finally {
     f.store.close();
   }
@@ -546,7 +806,8 @@ test('skill sessions inject confirmed user templates as grounding data', async (
     const draft = await learning.saveTemplate({
       title: '二分答案 upper_bound 模板',
       language: 'cpp',
-      content: '```cpp\nwhile (lo < hi) { int mid = (lo + hi + 1) / 2; if (check(mid)) lo = mid; else hi = mid - 1; }\n```',
+      content:
+        '```cpp\nwhile (lo < hi) { int mid = (lo + hi + 1) / 2; if (check(mid)) lo = mid; else hi = mid - 1; }\n```',
       knowledgeIds: ['binary-search'],
       confirmed: false,
     });
@@ -558,7 +819,8 @@ test('skill sessions inject confirmed user templates as grounding data', async (
       id: draft.id,
       title: '二分答案 upper_bound 模板',
       language: 'cpp',
-      content: '```cpp\nwhile (lo < hi) { int mid = (lo + hi + 1) / 2; if (check(mid)) lo = mid; else hi = mid - 1; }\n```',
+      content:
+        '```cpp\nwhile (lo < hi) { int mid = (lo + hi + 1) / 2; if (check(mid)) lo = mid; else hi = mid - 1; }\n```',
       knowledgeIds: ['binary-search'],
       confirmed: true,
     });

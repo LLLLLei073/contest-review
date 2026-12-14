@@ -161,11 +161,26 @@ const { app } = await buildApp(new Store(join(dir, 'review.sqlite')), cf, {
         };
       const user = String(request.messages.findLast((m: { role: string }) => m.role === 'user')?.content);
       if (user.includes('暂停测试')) await new Promise((resolve) => setTimeout(resolve, 800));
+      // 「慢速」：给「生成中用户上滚」留出时间窗。
+      if (user.includes('慢速')) await new Promise((resolve) => setTimeout(resolve, 1200));
       if (user.includes('模拟失败') && !astraFailureSeen) {
         astraFailureSeen = true;
         throw new Error('Connection error.');
       }
       const change = user.includes('修改复盘');
+      // 「重复调用」场景：模型连着两次要同一个工具、同一组参数。
+      // 服务端应复用结果，对话里也只该出现一条轨迹。
+      const repeat = user.includes('重复调用');
+      // 「卡片」场景：调用一个会产出卡片的只读工具（错题检索）。
+      // 生成中卡片与「生成中的轨迹」会同时出现，界面不能因此显示两遍。
+      const card = user.includes('卡片');
+      // 「交错」：模型先说一句话再调工具 —— 正文与工具轨迹必须同序出现在对话里。
+      const interleaved = user.includes('交错');
+      const toolResults = request.messages.filter((m: { role: string }) => m.role === 'tool');
+      // 「很慢」：工具跑完后停几秒再回话，给「生成中」留出一个确定的时间窗。
+      if (user.includes('很慢') && toolResults.length >= 1)
+        await new Promise((resolve) => setTimeout(resolve, 4000));
+      const done = repeat ? toolResults.length >= 2 : toolResults.length >= 1;
       return {
         ok: true,
         status: 200,
@@ -178,28 +193,29 @@ const { app } = await buildApp(new Store(join(dir, 'review.sqlite')), cf, {
             {
               index: 0,
               finish_reason: 'stop',
-              message:
-                request.messages.at(-1)?.role === 'tool'
-                  ? { role: 'assistant', content: '星澪已查询真实学习记录。我们先讲直觉，再讲证明。' }
-                  : {
-                      role: 'assistant',
-                      content: '',
-                      tool_calls: [
-                        {
-                          id: 'snapshot',
-                          type: 'function',
-                          function: {
-                            name: change ? 'propose_change' : 'learning_snapshot',
-                            arguments: change
+              message: done
+                ? { role: 'assistant', content: '星澪已查询真实学习记录。我们先讲直觉，再讲证明。' }
+                : {
+                    role: 'assistant',
+                    content: interleaved ? '我先看一下你的学习记录。' : '',
+                    tool_calls: [
+                      {
+                        id: 'snapshot',
+                        type: 'function',
+                        function: {
+                          name: card ? 'problem_query' : change ? 'propose_change' : 'learning_snapshot',
+                          arguments: card
+                            ? '{}'
+                            : change
                               ? JSON.stringify({
                                   action: 'review',
                                   input: { problemKey: '9900:A', patch: { rootCause: '星澪帮助确认边界' } },
                                 })
                               : '{}',
-                          },
                         },
-                      ],
-                    },
+                      },
+                    ],
+                  },
             },
           ],
         }),

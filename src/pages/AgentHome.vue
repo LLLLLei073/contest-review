@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Send, Square } from 'lucide-vue-next';
+import { Send, Square, X } from 'lucide-vue-next';
 import { api, settings } from '../api';
+import { refreshToLatest, updateAvailable } from '../app-version';
 import { useAgentChat } from '../agent/useAgentChat';
+import { useStickToBottom } from '../composables/useStickToBottom';
 import { registerToolRunner } from '../agent/commands';
-import AgentCard from '../cards/AgentCard.vue';
+import { artifactHref, artifactTraceName, toolHref } from '../agent/toolRoutes';
 import Markdown from '../components/Markdown.vue';
 import ProposalCard from '../components/agent/ProposalCard.vue';
 import MemoryPanel from '../components/agent/MemoryPanel.vue';
+import SessionList from '../components/agent/SessionList.vue';
+import ToolTrace from '../components/agent/ToolTrace.vue';
 import GuidedReview from '../components/review/GuidedReview.vue';
 import Dashboard from './Dashboard.vue';
 import { MARK_STROKE, MARK_VIEWBOX, aiMark } from '../brand/marks';
@@ -58,20 +62,26 @@ function context(): AgentContext {
 }
 const chat = useAgentChat({ context });
 const {
+  sessions,
   memories,
   preferences,
   current,
+  selected,
   input,
   error,
+  note,
   loading,
   busy,
   draft,
   activity,
   panel,
+  historyPanel,
   memoryBusy,
   messages,
   proposals,
   timeline,
+  segmentsByMessage,
+  liveTraces,
   load,
   runTool,
   send,
@@ -81,6 +91,8 @@ const {
   savePreferences,
   saveMemory,
   removeMemory,
+  renameSession,
+  removeSession,
 } = chat;
 
 /** 引导复盘：只有带题目 / 比赛上下文时才有意义。 */
@@ -121,6 +133,46 @@ const composer = ref<HTMLTextAreaElement | null>(null);
 function useSuggestion(text: string) {
   input.value = text;
   void nextTick(() => composer.value?.focus());
+}
+
+/**
+ * 自动滚到底部：生成过程中正文不断变长，视口要跟着走。
+ *
+ * 只在用户本来就在底部时跟随——他主动上滚看历史时不该被拽回来。
+ */
+const logEl = ref<HTMLElement | null>(null);
+const { scrollToBottom } = useStickToBottom(logEl);
+watch(
+  () => [draft.value, activity.value.length, timeline.value.length] as const,
+  () => {
+    void nextTick(() => scrollToBottom());
+  },
+);
+/** 发送：先把视口送到底部，用户才能看到自己刚发出的消息与随后的输出。 */
+function submit() {
+  void nextTick(() => scrollToBottom(true));
+  void send();
+}
+
+/** 历史抽屉：选中一段对话就关掉抽屉，回到对话主场。 */
+function openSession(id: string) {
+  historyPanel.value = false;
+  void chat.choose(id);
+}
+function newChat() {
+  historyPanel.value = false;
+  void chat.create();
+}
+
+/** 版本提示：发现自己还停在旧壳时，给一条能一键刷新的轻提示。 */
+const updating = ref(false);
+function dismissUpdate() {
+  updateAvailable.value = false;
+}
+async function applyUpdate() {
+  if (updating.value) return;
+  updating.value = true;
+  await refreshToLatest();
 }
 
 /** 旧首页的子视图（计划、迁移等）继续由经典界面承载，深链接不失效。 */
@@ -222,6 +274,16 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
+  <!-- 版本提示：发现自己还停在旧壳时给出的一行提示，对话与经典视图都适用。 -->
+  <div v-if="updateAvailable" class="update-banner" role="status">
+    <span>有新版可用</span>
+    <button class="button small" type="button" :disabled="updating" @click="applyUpdate">
+      {{ updating ? '正在刷新…' : '刷新' }}
+    </button>
+    <button class="icon-button" type="button" aria-label="关闭更新提示" @click="dismissUpdate">
+      <X :size="15" />
+    </button>
+  </div>
   <div v-if="showClassic" class="agent-degrade">
     <p>
       {{ legacyView ? '当前是经典界面的子视图（计划、迁移等）。' : reason }}
@@ -245,12 +307,15 @@ onBeforeUnmount(() => {
         <button v-if="messages.length && !busy" class="button small" @click="retry">重试上条消息</button>
       </div>
 
-      <div class="astra-log" tabindex="0" aria-label="对话消息">
+      <div ref="logEl" class="astra-log" tabindex="0" aria-label="对话消息">
         <header class="home-lead">
           <p v-if="homeHint" class="home-hint">
             {{ homeHint }}。<RouterLink to="/settings">去设置</RouterLink>
           </p>
-          <h1>想从哪里继续？</h1>
+          <div class="home-lead-row">
+            <h1>想从哪里继续？</h1>
+            <button class="button small" type="button" @click="historyPanel = true">历史对话</button>
+          </div>
           <div class="home-suggestions">
             <span
               v-for="(phrase, index) in suggestions"
@@ -305,7 +370,23 @@ onBeforeUnmount(() => {
                 <span class="agent-origin">内容由 AI 生成</span>
               </p>
             </template>
-            <Markdown :text="item.record.content" />
+            <!--
+              正文与工具轨迹按真实发生顺序交错渲染：
+              工具调用发生在哪一段正文之前，轨迹就显示在那里，而不是统统堆在正文下方。
+            -->
+            <template v-for="(seg, si) in segmentsByMessage.get(item.record.id) ?? []" :key="si">
+              <Markdown v-if="seg.kind === 'text'" :text="seg.text ?? ''" />
+              <ToolTrace
+                v-else
+                class="agent-trace-inline"
+                :name="seg.name ?? '工具'"
+                :summary="seg.summary"
+                :href="toolHref(seg.name ?? '')"
+              />
+            </template>
+            <p v-if="item.record.limited" class="subtle small agent-limited">
+              已达本轮工具调用上限，以上回答基于已读取的数据。
+            </p>
             <details v-if="item.record.citations.length">
               <summary>本轮检索依据</summary>
               <div v-for="c in item.record.citations" :key="c.id">
@@ -315,8 +396,27 @@ onBeforeUnmount(() => {
               </div>
             </details>
           </article>
-          <AgentCard v-else :artifact="item.record" @refresh="refreshBriefing" />
+          <ToolTrace
+            v-else
+            class="agent-trace-standalone"
+            :name="artifactTraceName(item.record)"
+            :summary="item.record.summary"
+            :href="artifactHref(item.record.artifactKind, item.record.payload)"
+          />
         </template>
+        <p v-if="note" class="subtle small agent-note">{{ note }}</p>
+        <!--
+          生成中的工具轨迹：与最终落库的轨迹用同一套顺序与去重规则，
+          所以「生成中看到的」和「刷新后看到的」一致。
+        -->
+        <div v-if="busy && liveTraces.length" class="agent-traces agent-traces-live">
+          <ToolTrace
+            v-for="(a, i) in liveTraces"
+            :key="'live-' + i"
+            :name="a.name ?? '工具'"
+            :summary="a.summary"
+          />
+        </div>
         <article v-if="draft" class="astra-message assistant">
           <p class="agent-state">
             <svg
@@ -337,17 +437,13 @@ onBeforeUnmount(() => {
           <Markdown :text="draft" />
         </article>
         <div v-if="busy" class="astra-working" role="status">
-          {{ activity.at(-1)?.type === 'tool-start' ? '正在' + activity.at(-1)?.name + '…' : '正在整理回答…' }}
+          {{
+            activity.at(-1)?.type === 'tool-start' ? '正在' + activity.at(-1)?.name + '…' : '正在整理回答…'
+          }}
         </div>
       </div>
-      <details v-if="activity.some((a) => a.type === 'tool-end')" class="astra-task-log">
-        <summary>本轮执行摘要</summary>
-        <p v-for="(a, i) in activity.filter((a) => a.type === 'tool-end')" :key="i">
-          {{ a.name }} · {{ a.text }}
-        </p>
-      </details>
       <ProposalCard v-for="p in proposals" :key="p.id" :proposal="p" :busy="busy" @decide="decide" />
-      <form class="astra-composer" @submit.prevent="send">
+      <form class="astra-composer" @submit.prevent="submit">
         <label class="sr-only" for="astra-home-input">发送给星澪的消息</label>
         <textarea
           id="astra-home-input"
@@ -356,8 +452,8 @@ onBeforeUnmount(() => {
           rows="3"
           maxlength="10000"
           placeholder="说说你卡住的地方，或今天想达成的目标…"
-          @keydown.ctrl.enter.prevent="send"
-          @keydown.meta.enter.prevent="send"
+          @keydown.ctrl.enter.prevent="submit"
+          @keydown.meta.enter.prevent="submit"
         ></textarea>
         <div>
           <span class="subtle small">Ctrl / ⌘ + Enter 发送 · 解题帮助会计入提示记录</span>
@@ -380,11 +476,37 @@ onBeforeUnmount(() => {
       @remove="removeMemory"
       @settings="savePreferences"
     />
+    <SessionList
+      v-model="historyPanel"
+      :sessions="sessions"
+      :selected="selected"
+      :busy="busy"
+      @select="openSession"
+      @create="newChat"
+      @rename="renameSession"
+      @remove="removeSession"
+    />
   </div>
 </template>
 <style scoped>
 .home-lead {
   padding: var(--space-5) var(--space-4) 0;
+}
+/* 版本提示：平时不渲染；出现时也只占一行，不打断对话。 */
+.update-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) var(--space-4) 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+.update-banner .icon-button {
+  margin-left: auto;
 }
 .home-hint {
   margin: 0 0 var(--space-3);
@@ -396,6 +518,17 @@ onBeforeUnmount(() => {
   font-size: clamp(22px, 2.6vw, 28px);
   font-weight: 600;
   letter-spacing: -0.01em;
+}
+/* 标题与历史对话入口同一行：历史是入口，不是首屏的主角。 */
+.home-lead-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.home-lead-row h1 {
+  margin: 0;
 }
 .home-suggestions {
   display: grid;

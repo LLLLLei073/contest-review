@@ -25,7 +25,18 @@ function acmStore() {
   return s;
 }
 
-const todayUtc = (hoursAgo = 2) => new Date(Date.now() - hoursAgo * 3600000).toISOString();
+/**
+ * 夹具里的提交时间必须落在「今天」。
+ *
+ * 直接用「2 小时前 / 3 小时前」会在凌晨跑测试时跨天（例如 00:07 时 2 小时前是昨天），
+ * 同日 AC 证据链随之失效，测试变成时间依赖的偶发失败。这里把时间夹到本地今天之内。
+ */
+const todayUtc = (hoursAgo = 2) => {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const earliest = Math.min(start.getTime() + 60_000, Date.now());
+  return new Date(Math.max(Date.now() - hoursAgo * 3600000, earliest)).toISOString();
+};
 const JUDGE_BODY = () => ({
   generatedAt: new Date().toISOString(),
   problems: [
@@ -69,8 +80,14 @@ const JUDGE_BODY = () => ({
 
 test('acm config schema rejects non-loopback urls and masks token round-trip', () => {
   assert.throws(() => acmConfigSchema.parse({ url: 'https://example.com', token: 't', syncEnabled: true }));
-  assert.throws(() => acmConfigSchema.parse({ url: 'http://192.168.1.5:27123', token: 't', syncEnabled: true }));
-  const ok = acmConfigSchema.parse({ url: 'http://127.0.0.1:27123/', token: 'secret-token-value', syncEnabled: true });
+  assert.throws(() =>
+    acmConfigSchema.parse({ url: 'http://192.168.1.5:27123', token: 't', syncEnabled: true }),
+  );
+  const ok = acmConfigSchema.parse({
+    url: 'http://127.0.0.1:27123/',
+    token: 'secret-token-value',
+    syncEnabled: true,
+  });
   assert.equal(ok.url, 'http://127.0.0.1:27123/');
   assert.equal(maskAcmToken('secret-token-value'), 'secret…alue');
   assert.equal(maskAcmToken(''), '');
@@ -95,10 +112,7 @@ test('acm sync lands judge AC as source acm submission, aligns cfKey and is idem
   const second = await syncJudgeDataWith(s, config, fetchLike);
   assert.equal(second.ingested, 2, '游标推进后 recent 仍返回但按 id 幂等去重');
   assert.equal(calls, 2);
-  assert.equal(
-    s.detail('acm_tester', '2280:B')!.submissions.filter((x) => x.source === 'acm').length,
-    2,
-  );
+  assert.equal(s.detail('acm_tester', '2280:B')!.submissions.filter((x) => x.source === 'acm').length, 2);
   // 自建题（cfKey=null）不入回解题库。
   assert.equal(s.detail('acm_tester', 'p9'), null);
   s.close();
@@ -132,13 +146,9 @@ test('acm sync is fault tolerant: judge down keeps store intact and raises actio
   const s = acmStore();
   const config = acmConfigSchema.parse({ url: 'http://127.0.0.1:27123', token: 'tok', syncEnabled: true });
   await assert.rejects(
-    syncJudgeDataWith(
-      s,
-      config,
-      async () => {
-        throw new Error('ECONNREFUSED');
-      },
-    ),
+    syncJudgeDataWith(s, config, async () => {
+      throw new Error('ECONNREFUSED');
+    }),
     /无法连接测评机/,
   );
   assert.equal(
@@ -199,10 +209,9 @@ test('autoConfirmAcm records independent attempts for planned same-day acm evide
   const after = s.review('acm_tester', key);
   assert.equal(after.awaitingEvaluation, null);
   assert.equal(after.lastEvaluatedDay, localDay(new Date()));
-  const attempts = s.all<{ problemKey: string; result: string; note: string; minutes: number }>(
-    'attempts',
-    'acm_tester',
-  ).filter((a) => a.problemKey === key);
+  const attempts = s
+    .all<{ problemKey: string; result: string; note: string; minutes: number }>('attempts', 'acm_tester')
+    .filter((a) => a.problemKey === key);
   assert.equal(attempts.length, 1);
   assert.equal(attempts[0].result, 'independent');
   assert.equal(attempts[0].note, 'AcM 自动确认');

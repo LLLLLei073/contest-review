@@ -119,6 +119,57 @@
   opacity: 0.5;
   min-width: 2px;
 }
+/* 工具轨迹：对话里只点出「调用了什么工具」，不铺开原始数据。 */
+.agent-traces {
+  display: grid;
+  gap: 4px;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) 0 0;
+  border-top: 1px solid var(--line);
+}
+.agent-traces-live {
+  opacity: 0.75;
+}
+/*
+ * 交错渲染的轨迹：它出现在正文段落之间，不是一个独立区块，
+ * 因此不要分隔线与上边距——否则每条轨迹都像另起一段。
+ */
+.agent-trace-inline {
+  margin: var(--space-2) 0;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+}
+.agent-trace {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.agent-trace-name {
+  color: var(--ink);
+  font-weight: 600;
+}
+.agent-trace-link {
+  color: var(--highlight);
+  font-size: var(--text-xs);
+  text-decoration: none;
+}
+.agent-trace-link:hover,
+.agent-trace-link:focus-visible {
+  text-decoration: underline;
+}
+.agent-trace-standalone {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+.agent-limited,
+.agent-note {
+  margin: var(--space-2) 0 0;
+}
 @media (max-width: 720px) {
   .agent-card {
     padding: var(--space-3) var(--space-4);

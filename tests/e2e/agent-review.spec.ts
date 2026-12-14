@@ -102,7 +102,7 @@ test('contest review and data center pages carry agent cards with real records',
   await page.screenshot({ path: info.outputPath('agent-insights-mobile.png'), fullPage: false });
 });
 
-test('home quick commands open contest review and data center cards', async ({ page }, info) => {
+test('home quick commands leave one tool trace line instead of dumping card data', async ({ page }, info) => {
   const pages = info.project.name === 'pages';
   if (pages) await mockCodeforces(page);
   await page.addInitScript(() => {
@@ -117,24 +117,21 @@ test('home quick commands open contest review and data center cards', async ({ p
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
 
   // 工具调用改为通过 ⌘K 命令面板触发（与卡片 CTA 共用同一 runXxx()）。
+  // 对话里只出现一行工具轨迹；数据在对应页面看。
   await page.keyboard.press('Control+k');
   await page.getByRole('option', { name: /^读取比赛复盘/ }).click();
-  const reviewCard = page.locator('.agent-card').filter({ hasText: '比赛复盘' }).first();
-  await expect(reviewCard).toBeVisible();
-  await expect(reviewCard).toContainText('Phase Two Round');
+  const reviewTrace = page.locator('.agent-trace').filter({ hasText: '比赛复盘' }).first();
+  await expect(reviewTrace).toBeVisible();
+  await expect(reviewTrace.getByRole('link', { name: '查看数据' })).toHaveAttribute('href', /contests/);
+  await expect(page.locator('.astra-dialog .agent-card')).toHaveCount(0);
 
   await page.keyboard.press('Control+k');
   await page.getByRole('option', { name: /^读取训练数据/ }).click();
-  const insightsCard = page.locator('.agent-card').filter({ hasText: '数据中心' }).first();
-  await expect(insightsCard).toBeVisible();
-  await expect(insightsCard).toContainText('astra_review');
+  await expect(page.locator('.agent-trace').filter({ hasText: '数据中心' }).first()).toBeVisible();
 
-  // 月报卡片：复用既有月报算法的结果。
+  // 月报：同样只留一行轨迹。
   await page.keyboard.press('Control+k');
   await page.getByRole('option', { name: /月度报告/ }).click();
-  const monthlyCard = page.locator('.agent-card').filter({ hasText: '月度报告' }).first();
-  await expect(monthlyCard).toBeVisible();
-  await expect(monthlyCard.locator('.metric').first()).toContainText('尝试');
-  await monthlyCard.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: info.outputPath('agent-monthly-card.png'), fullPage: false });
+  await expect(page.locator('.agent-trace').filter({ hasText: '月度报告' }).first()).toBeVisible();
+  await page.screenshot({ path: info.outputPath('agent-tool-traces.png'), fullPage: false });
 });

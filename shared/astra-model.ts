@@ -242,8 +242,28 @@ export function agentTool(
 
 export type ReActUpdate = { type: 'events'; items: unknown[] } | { type: 'text'; text: string };
 
-// 轻量 ReAct 循环：默认最多 6 次模型调用（等价旧 modelCallLimitMiddleware(runLimit: 6)）。
-// 工具串行执行；工具事件通过 takeEvents 在执行前后推给调用方，保持事件先于其后的文本。
+/**
+ * 工具预算。
+ *
+ * 计数权威在 agent-service（只有它知道缓存命中与参数校验是否通过）；
+ * runReAct 只读 used/exhausted，并在耗尽后撤掉 tools，强制模型只输出文本。
+ */
+export interface ToolBudget {
+  used: number;
+  limit: number;
+  exhausted: boolean;
+}
+
+/** 预算耗尽后追加给模型的说明：工具停用，直接作答。 */
+const TOOLS_DISABLED_NOTE =
+  '\n本轮工具调用次数已达上限，工具已停用。请不要再请求工具，直接基于已经读取到的信息给出完整回答。';
+
+/**
+ * 轻量 ReAct 循环：默认最多 8 次模型调用（原 6 次，多出的两轮留给收尾）。
+ *
+ * 工具串行执行；工具事件通过 takeEvents 在执行前后推给调用方，保持事件先于其后的文本。
+ * 预算耗尽不是致命错误：撤掉 tools 后模型必须给出文字答案，本轮结束时仍无输出才报错。
+ */
 export async function* runReAct(
   config: AiConfig,
   opts: {
@@ -257,9 +277,11 @@ export async function* runReAct(
     signal?: AbortSignal;
     guard?: () => void;
     takeEvents?: () => unknown[];
+    /** 工具预算；耗尽后本轮不再执行工具。 */
+    budget?: ToolBudget;
   },
 ): AsyncGenerator<ReActUpdate, string> {
-  const limit = opts.maxModelCalls ?? 6;
+  const limit = opts.maxModelCalls ?? 8;
   const guard = () => {
     if (opts.signal?.aborted) throw new Error('任务已取消');
     opts.guard?.();
@@ -282,30 +304,67 @@ export async function* runReAct(
     return items.length ? [{ type: 'events' as const, items }] : [];
   };
   let answer = '';
+  /** 预算耗尽后不再携带 tools：模型只能给文字。 */
+  let toolsDisabled = false;
+  /** 一次模型请求：流式路径逐段吐字，非流式路径整段返回。 */
+  const ask = async function* (
+    request: ChatRequestBody,
+  ): AsyncGenerator<ReActUpdate, ChatCompletionMessage> {
+    if (opts.fetchImpl) {
+      const message = await chatOnce(config, request, opts.fetchImpl, opts.signal);
+      const text = typeof message.content === 'string' ? message.content : '';
+      if (text) {
+        answer += text;
+        yield { type: 'text', text };
+      }
+      return message;
+    }
+    const chat = streamChat(config, request, opts.signal);
+    let streamed = 0;
+    for (;;) {
+      const next = await chat.next();
+      if (next.done) {
+        const message = next.value;
+        const text = typeof message.content === 'string' ? message.content : '';
+        const remaining = text.length > streamed ? text.slice(streamed) : '';
+        if (remaining) {
+          answer += remaining;
+          yield { type: 'text', text: remaining };
+        }
+        return message;
+      }
+      const delta = next.value;
+      answer += delta;
+      streamed += delta.length;
+      for (const pending of drain()) yield pending;
+      yield { type: 'text', text: delta };
+    }
+  };
   outer: for (let call = 0; call < limit; call++) {
     guard();
-    let streamed = 0;
-    let message: ChatCompletionMessage;
-    if (opts.fetchImpl) {
-      message = await chatOnce(config, body, opts.fetchImpl, opts.signal);
-    } else {
-      // 手动迭代流式补全：文本增量包装成 text 更新交给调用方，并累计已流出的长度。
-      const chat = streamChat(config, body, opts.signal);
-      for (;;) {
-        const next = await chat.next();
-        if (next.done) {
-          message = next.value;
-          break;
-        }
-        const delta = next.value;
-        answer += delta;
-        streamed += delta.length;
-        for (const pending of drain()) yield pending;
-        yield { type: 'text', text: delta };
-      }
+    // 预算耗尽：撤掉 tools，让这一轮只能产出文字答案。
+    if (opts.budget?.exhausted && !toolsDisabled) {
+      toolsDisabled = true;
+      delete body.tools;
+      const system = body.messages[0];
+      if (system?.role === 'system') system.content += TOOLS_DISABLED_NOTE;
     }
+    const message = yield* ask(body);
     for (const pending of drain()) yield pending;
     if (message.tool_calls?.length) {
+      if (toolsDisabled) {
+        // 工具已停用还继续要工具：回一条说明后转入收尾，不再空转。
+        for (const [i, tc] of message.tool_calls.entries())
+          messages.push({
+            role: 'tool',
+            tool_call_id: tc.id || `call_${call}_${i}`,
+            content: JSON.stringify({
+              error: '工具已停用',
+              hint: '请直接基于已获取的信息回答，不要再请求工具。',
+            }),
+          });
+        break outer;
+      }
       messages.push({ role: 'assistant', content: message.content ?? '', tool_calls: message.tool_calls });
       for (const [i, tc] of message.tool_calls.entries()) {
         guard();
@@ -334,13 +393,22 @@ export async function* runReAct(
       continue outer;
     }
     const text = typeof message.content === 'string' ? message.content : '';
-    const remaining = text.length > streamed ? text.slice(streamed) : '';
-    if (!text) return answer;
-    if (remaining) {
-      answer += remaining;
-      yield { type: 'text', text: remaining };
-    }
+    if (!text) break outer;
     return answer;
   }
-  throw new AiRequestError('模型多轮调用达到上限，仍未给出回答，请重试或缩小问题范围');
+  // —— 收尾：这一轮必须有输出 ——
+  // 走到这里说明模型没有以一段正文收尾（可能一直在要工具，或空转到了轮次上限）。
+  // 再补一次不带工具的请求，让它把已经读到的信息整理成回答，
+  // 而不是把整轮变成一句报错。
+  guard();
+  const finalBody: ChatRequestBody = {
+    messages: messages.map((m, i) =>
+      i === 0 && m.role === 'system' ? { ...m, content: m.content + TOOLS_DISABLED_NOTE } : m,
+    ),
+    max_tokens: opts.maxTokens ?? 6000,
+  };
+  yield* ask(finalBody);
+  for (const pending of drain()) yield pending;
+  if (!answer) throw new AiRequestError('模型多轮调用达到上限，仍未给出回答，请重试或缩小问题范围');
+  return answer;
 }

@@ -36,6 +36,51 @@ export const agentRecordSchema = z.discriminatedUnion('kind', [
     role: z.enum(['user', 'assistant']),
     content: text,
     citations: z.array(citationSchema).max(8).default([]),
+    /**
+     * 本轮调用过的工具：一行式轨迹。
+     * 对话界面只显示工具名与摘要，真实数据留在卡片与专页里。
+     */
+    tools: z
+      .array(
+        z.object({
+          name: z.string().max(150),
+          summary: z.string().max(400).optional(),
+          /** 本轮内的调用序号：按模型请求顺序递增。 */
+          seq: z.number().int().optional(),
+          /** 工具入参指纹：同工具同参数才算重复调用。 */
+          args: z.string().max(120).optional(),
+        }),
+      )
+      .max(32)
+      .default([]),
+    /**
+     * 正文与工具轨迹的分段序列（助手消息）。
+     *
+     * 工具轨迹必须与正文同序——否则对话里只会看到「正文在上、轨迹在下」，
+     * 与真实发生顺序不符。这里按事件到达顺序记录，交错存放正文段与轨迹段。
+     */
+    segments: z
+      .array(
+        z.object({
+          kind: z.enum(['text', 'tool']),
+          /** kind==='text'：这一段正文。 */
+          text: z.string().max(50000).optional(),
+          /** kind==='tool'：工具显示名。 */
+          name: z.string().max(150).optional(),
+          /** kind==='tool'：一句摘要。 */
+          summary: z.string().max(400).optional(),
+          /** kind==='tool'：本轮内的调用序号。 */
+          seq: z.number().int().optional(),
+          /** kind==='tool'：工具入参指纹。 */
+          args: z.string().max(120).optional(),
+        }),
+      )
+      .max(256)
+      .default([]),
+    /** 产生这条消息的运行：用于把消息与事件流对上。 */
+    runId: id.optional(),
+    /** 本轮是否触到工具调用预算上限（回答只基于已读取的数据）。 */
+    limited: z.boolean().default(false),
     createdAt: z.string().datetime(),
   }),
   z.object({
@@ -54,6 +99,10 @@ export const agentRecordSchema = z.discriminatedUnion('kind', [
           id: id.optional(),
           /** artifact 事件的卡片类型。 */
           artifactKind: artifactKindSchema.optional(),
+          /** 工具调用序号：按请求顺序递增。 */
+          seq: z.number().int().optional(),
+          /** 工具入参指纹：同工具同参数才算重复调用。 */
+          args: z.string().max(120).optional(),
         }),
       )
       .max(2000),
