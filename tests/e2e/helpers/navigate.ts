@@ -24,11 +24,9 @@ export const pageRoutes = {
   problems: '/problems',
   contests: '/contests',
   knowledge: '/knowledge',
-  growth: '/growth',
   statistics: '/statistics',
   insights: '/insights',
   settings: '/settings',
   my: '/my',
-  battle: '/battle',
   home: '/',
 } as const;

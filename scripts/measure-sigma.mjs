@@ -15,7 +15,7 @@ import path from 'node:path';
 
 const root = process.cwd();
 const baseURL = 'http://127.0.0.1:4173/contest-review/';
-const routes = ['/', '/battle', '/contests', '/my', '/settings'];
+const routes = ['/', '/today', '/contests', '/my', '/settings'];
 const themes = ['light', 'dark'];
 const args = process.argv.slice(2);
 const label = args.includes('--label') ? args[args.indexOf('--label') + 1] : 'current';
@@ -34,6 +34,8 @@ const FORBIDDEN = [
   'LOOK BACK, MOVE FORWARD',
   'AGENT ORCHESTRATED',
   '历史成长已汇总',
+  '成长与里程碑',
+  '连战记录',
 ];
 
 function startPreview() {

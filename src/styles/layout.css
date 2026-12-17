@@ -4480,17 +4480,3 @@ h2[tabindex='-1']:focus {
 .backup-reminder .button-row {
   margin: 0;
 }
-/* 连战战报：panel 与内部标题此前无任何内边距，文字直接贴边。 */
-.battle-panel {
-  padding: 22px 25px;
-}
-.battle-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
-  margin: 0 0 10px;
-}
-.battle-heading h2 {
-  margin: 0;
-}

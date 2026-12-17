@@ -374,7 +374,7 @@ test('sync failures preserve current task, polling shares requests and enforces 
     f.store.close();
   }
 });
-test('HTTP battle routes persist progress and reject wrong account and version', async () => {
+test('battle HTTP routes are retired while legacy sessions remain restorable', async () => {
   const f = fixture();
   const { app } = await buildApp(f.store, {
     async call<T>() {
@@ -382,29 +382,22 @@ test('HTTP battle routes persist progress and reject wrong account and version',
     },
   });
   try {
-    const res = await app.inject({
-      headers: { 'x-review-app': '1' },
-      method: 'POST',
-      url: '/api/training/battle',
-      payload: { handle: 'battle_tester', skillId: 'dp', operationId: crypto.randomUUID() },
-    });
-    assert.equal(res.statusCode, 200);
-    const s = res.json().session as BattleSession;
-    const moved = await app.inject({
-      headers: { 'x-review-app': '1' },
-      method: 'POST',
-      url: '/api/training/battle/' + s.id,
-      payload: { handle: s.handle, revision: s.revision, operationId: crypto.randomUUID(), action: 'skip' },
-    });
-    assert.equal(moved.statusCode, 200);
-    assert.equal(moved.json().session.items.length, 2);
-    const wrong = await app.inject({
-      headers: { 'x-review-app': '1' },
-      method: 'POST',
-      url: '/api/training/battle/' + s.id,
-      payload: { handle: 'wrong', revision: s.revision, operationId: crypto.randomUUID(), action: 'skip' },
-    });
-    assert.equal(wrong.statusCode, 400);
+    for (const [method, url] of [
+      ['GET', '/api/training/battle'],
+      ['GET', '/api/training/battle/records'],
+      ['POST', '/api/training/battle'],
+    ] as const) {
+      const res = await app.inject({
+        headers: { 'x-review-app': '1' },
+        method,
+        url,
+        payload:
+          method === 'POST'
+            ? { handle: 'battle_tester', skillId: 'dp', operationId: crypto.randomUUID() }
+            : undefined,
+      });
+      assert.equal(res.statusCode, 404);
+    }
   } finally {
     await app.close();
     f.store.close();

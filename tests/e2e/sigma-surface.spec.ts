@@ -14,10 +14,8 @@ const ROUTES = [
   '/contests',
   '/insights',
   '/knowledge',
-  '/growth',
   '/statistics',
   '/settings',
-  '/battle',
 ];
 
 const FORBIDDEN = [
@@ -28,6 +26,12 @@ const FORBIDDEN = [
   'LOOK BACK, MOVE FORWARD',
   'AGENT ORCHESTRATED',
   '历史成长已汇总',
+  '成长与里程碑',
+  '成长收藏',
+  '知识点连战',
+  '连战记录',
+  '开始连战',
+  '开连战',
 ];
 
 test('no sidebar, no aside and only three persistent entries', async ({ page }, info) => {
@@ -180,7 +184,9 @@ test('my space renders the personal training data in place', async ({ page }, in
   await expect(page.getByRole('heading', { name: '我的' })).toBeVisible();
   await expect(page.getByRole('button', { name: '训练统计' })).toBeVisible();
   await expect(page.getByRole('button', { name: '复盘记录' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '成长与里程碑' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '成长与里程碑' })).toHaveCount(0);
+  await expect(page.locator('.my-tabs button')).toHaveText(['训练统计', '复盘记录']);
+  await expect(page.locator('a[href*="/growth"], a[href*="/battle"]')).toHaveCount(0);
   // 训练统计：真实指标区块，不是占位。
   await expect(page.locator('.metrics').first()).toBeVisible();
   await expect(page.locator('.metric').first()).toBeVisible();
@@ -188,8 +194,6 @@ test('my space renders the personal training data in place', async ({ page }, in
   expect(await page.locator('.cta').count()).toBe(0);
   await page.getByRole('button', { name: '复盘记录' }).click();
   await expect(page.locator('.review-record-list, .quiet-empty').first()).toBeVisible();
-  await page.getByRole('button', { name: '成长与里程碑' }).click();
-  await expect(page.locator('.growth-level, .quiet-empty').first()).toBeVisible();
   // 二级入口可从「我的」页直达。
   await expect(page.getByRole('link', { name: '比赛复盘 →' })).toHaveAttribute('href', /\/contests$/);
   await expect(page.getByRole('link', { name: '设置与数据 →' })).toHaveAttribute('href', /\/settings$/);

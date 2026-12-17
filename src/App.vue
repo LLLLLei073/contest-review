@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router';
 import { Check, X } from 'lucide-vue-next';
 import CommandPalette from './components/CommandPalette.vue';
 import ConfirmDialog from './components/ConfirmDialog.vue';
-import { startGrowth } from './growth';
 import { loadSettings, loadJob, settings, toasts, dismissToast, browserMode } from './api';
 import { startUpdateWatcher } from './app-version';
 import { navigation } from './navigation';
@@ -26,7 +25,6 @@ const initError = ref('');
 const initialized = ref(false);
 const palette = ref<InstanceType<typeof CommandPalette> | null>(null);
 let poll: ReturnType<typeof setInterval>;
-let stopGrowth: (() => void) | undefined;
 let stopUpdateWatcher: (() => void) | undefined;
 
 onMounted(async () => {
@@ -42,7 +40,6 @@ onMounted(async () => {
     initError.value = (e as Error).message;
   } finally {
     initialized.value = true;
-    stopGrowth = startGrowth();
   }
   poll = setInterval(() => loadJob().catch(() => {}), 2500);
 });
@@ -71,7 +68,6 @@ watch([() => route.path, initialized], async ([path, ready], [previousPath]) => 
   }
 });
 onUnmounted(() => {
-  stopGrowth?.();
   stopUpdateWatcher?.();
   clearInterval(poll);
   window.removeEventListener('astra:run-tool', onRunTool);
@@ -130,7 +126,6 @@ const detailTitles: Record<string, string> = {
   '/contests': '比赛复盘',
   '/problems': '错题复盘',
   '/knowledge': '知识中心',
-  '/growth': '成长收藏',
   '/statistics': '训练统计',
   '/insights': '数据中心',
   '/settings': '设置与数据',

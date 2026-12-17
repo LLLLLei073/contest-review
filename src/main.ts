@@ -4,7 +4,6 @@ import App from './App.vue';
 import AgentHome from './pages/AgentHome.vue';
 import './styles/tokens.css';
 import './styles/layout.css';
-import './styles/growth.css';
 import './styles/astra.css';
 import './styles/chat.css';
 import { initializeAppearance } from './composables/useAppearance';
@@ -26,7 +25,6 @@ const router = createRouter({
     // 旧入口兼容：/classic 去今日训练，/coach 与 /companion 并入首页对话。
     { path: '/classic', redirect: (to) => ({ path: '/today', query: to.query }) },
     { path: '/coach', redirect: (to) => ({ path: '/', query: to.query }) },
-    { path: '/battle', component: () => import('./pages/Battle.vue') },
     { path: '/problems', component: () => import('./pages/AgentView.vue') },
     { path: '/problems/:key', component: () => import('./pages/AgentView.vue') },
     { path: '/contests', component: () => import('./pages/AgentContests.vue') },
@@ -36,7 +34,6 @@ const router = createRouter({
     { path: '/statistics', component: () => import('./pages/Statistics.vue') },
     { path: '/knowledge', component: () => import('./pages/Knowledge.vue') },
     { path: '/my', component: () => import('./pages/MySpace.vue') },
-    { path: '/growth', component: () => import('./pages/Growth.vue') },
     // 旧对话页已并入首页，保留 query 重定向让深链接继续可用。
     { path: '/companion', redirect: (to) => ({ path: '/', query: to.query }) },
     { path: '/settings', component: () => import('./pages/Settings.vue') },

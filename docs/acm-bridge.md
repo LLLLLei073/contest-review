@@ -27,7 +27,7 @@
 
 契约核对发现两处不匹配，已修复：
 
-1. **POST attempts(independent) 曾恒被拒**：attempt 要求 `awaitingEvaluation`，而 AcM 的 AC 不来自 CF 同步、永远不会触发它。修复：新增 `ingestAcm`（core-store），把 AcM 判题记录落为 `source:'acm'` 的本地判题提交——`reconcileAcceptedRedo` 据此自然成立 `awaitingEvaluation`，attempt 不再被拒，BKT/成长统计同日 OK 证据链全部打通。
+1. **POST attempts(independent) 曾恒被拒**：attempt 要求 `awaitingEvaluation`，而 AcM 的 AC 不来自 CF 同步、永远不会触发它。修复：新增 `ingestAcm`（core-store），把 AcM 判题记录落为 `source:'acm'` 的本地判题提交——`reconcileAcceptedRedo` 据此自然成立 `awaitingEvaluation`，attempt 不再被拒，BKT/学习统计同日 OK 证据链全部打通。
 2. **PUT review(complete) 无法标记 mastered**：body 的 status 曾被丢弃。修复：`action:'complete'` 且 body `status:'mastered'` 时，若存在**同日 `source:'acm'` 的 OK 提交**（真实判题证据）则接受 mastered；无证据仍按「请先重做题目」拒绝——不破坏「AI/外部不代填掌握度」的权限模型。
 
 ## 阶段 1：测评机数据源（本轮新增）
@@ -48,7 +48,7 @@
 ## 阶段 2：评价联动（本轮）
 
 - 每日计划的评价任务带 `acmRedo` 标记（当日 AcM 报了 AC 且处于待评价状态）：TrainingLane 显示「AcM 已判 AC」徽章，评价表单默认选「独立做对」。
-- 评价仍需用户一键确认（权限模型：外部判题数据 ≠ 自动代填）；确认后 attempt(independent) 由 AcM AC 证据支撑，BKT accepted=true、成长 XP 正常计入。
+- 评价仍需用户一键确认（权限模型：外部判题数据 ≠ 自动代填）；确认后 attempt(independent) 由 AcM AC 证据支撑，BKT accepted=true、独立完成统计正常计入。
 
 ## 阶段 3：体验增强（部分本轮）
 

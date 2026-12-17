@@ -68,7 +68,6 @@ const data = ref<{
     problem: ProblemRow;
     submissions: CFSubmission[];
     attempts: Attempt[];
-    battle?: import('../../shared/battle-domain').BattleReward[];
   } | null>(null),
   draft = ref<Review>(emptyReview()),
   snapshot = ref(''),

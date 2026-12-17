@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test';
 import { Store } from '../../server/store';
-import { BattleService } from '../../shared/battle-service';
 import { AgentService } from '../../shared/agent-service';
 import { ReviewWorkflowService } from '../../shared/review-workflow';
 import type { AgentRecord } from '../../shared/agent-domain';
@@ -24,18 +23,8 @@ test('backup comparison, shared platform health and read-only continuation survi
     'polish_test',
     [],
     [],
-    [{ contestId: 7700, index: 'A', name: 'Continue battle', rating: 1100, tags: ['dp'] }],
+    [{ contestId: 7700, index: 'A', name: 'Continue reflection', rating: 1100, tags: ['dp'] }],
   );
-  const battle = new BattleService(store);
-  const session = (
-    await battle.start({ handle: 'polish_test', skillId: 'dp', operationId: crypto.randomUUID() })
-  ).session!;
-  battle.command(session.id, {
-    handle: 'polish_test',
-    revision: session.revision,
-    action: 'pause',
-    operationId: crypto.randomUUID(),
-  });
   const key = store.manualProblem('polish_test', {
     contestId: 9600,
     index: 'A',
@@ -74,17 +63,14 @@ test('backup comparison, shared platform health and read-only continuation survi
   await page.reload();
   await expect(page.locator('.guided-stages')).toContainText('确认情境');
   await page.goto(target('/today'));
-  await page.getByText(/其他未完成训练/).click();
-  await page.getByRole('button', { name: /已暂停/ }).click();
-  await expect(page).toHaveURL(/battle.*continue=1/);
-  await expect(page.getByRole('button', { name: '继续连战', exact: true })).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole('button', { name: '继续连战', exact: true })).toBeVisible();
+  await expect(page.getByText(/其他未完成训练/)).toHaveCount(0);
   await page.goto(target('/settings?view=sync'));
   const panel = page.getByRole('region', { name: '平台同步状态' }).first();
   for (const name of ['Codeforces', 'AtCoder', '洛谷', 'XCPC']) await expect(panel).toContainText(name);
   await page.goto(target('/statistics?view=battles'));
-  await expect(page.getByRole('heading', { name: '连战记录', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '训练统计', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '连战记录', exact: true })).toHaveCount(0);
+  await expect(page.locator('a[href*="/battle"], a[href*="/growth"]')).toHaveCount(0);
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);

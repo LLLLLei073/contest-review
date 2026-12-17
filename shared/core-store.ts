@@ -972,28 +972,7 @@ export class CoreStore {
     const week = weekStart(now);
     const goal = weeklyGoalSchema.parse({ ...(input as object), week, updatedAt: now.toISOString() });
     this.externalPut(this.weeklyNamespace(), week, goal);
-    this.activateGrowthWeek(now);
     return goal;
-  }
-  activateGrowthWeek(now = new Date()) {
-    if (now.getTime() > Date.now()) return null;
-    if (!this.active() && !this.activeAtcoder()) return null;
-    const goal = this.weeklyGoal(now);
-    if (!goal) return null;
-    const scope = `growth:${this.active() || '-'}:${this.activeAtcoder() ? 'ac~' + this.activeAtcoder().toLowerCase() : '-'}`;
-    const key = 'weekly:' + goal.week;
-    const saved = this.externalGet(scope, key);
-    if (saved) return growthRecordSchema.parse(saved);
-    const record = growthRecordSchema.parse({
-      kind: 'weekly',
-      version: 1,
-      week: goal.week,
-      scope,
-      activatedAt: now.toISOString(),
-      goal,
-    });
-    this.externalPut(scope, key, record);
-    return record;
   }
   weeklyProgress(now = new Date()) {
     const goal = this.weeklyGoal(now),

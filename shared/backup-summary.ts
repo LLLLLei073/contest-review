@@ -19,6 +19,5 @@ export function backupSummary(input: unknown) {
     counts: Object.entries(value.tables).map(([name, rows]) => ({ name, count: rows.length })),
     planning: value.external?.filter((r) => r.namespace.startsWith('planning:')).length ?? 0,
     workflows: value.external?.filter((r) => r.namespace.startsWith('review-workflow:')).length ?? 0,
-    battles: value.external?.filter((r) => r.namespace.startsWith('battle:')).length ?? 0,
   };
 }

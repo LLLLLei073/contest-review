@@ -75,7 +75,7 @@ test('skill tree renders a prerequisite DAG and links back from the reader', asy
   const rootRow = page.locator('.skill-level-row').first();
   await expect(rootRow).toContainText('实现与模拟');
   await expect(rootRow.locator('.skill-node-card')).toHaveCount(1);
-  // fixture 无独立完成证据：根节点不锁，其余 39 个节点锁定且隐藏连战入口。
+  // fixture 无独立完成证据：根节点不锁，其余 39 个节点锁定；连战入口已移除。
   await expect(rootRow.locator('.skill-node-card').first()).not.toHaveClass(/locked/);
   await expect(page.locator('.skill-node-card.locked')).toHaveCount(39);
   const bsCard = page
@@ -102,6 +102,8 @@ test('skill tree renders a prerequisite DAG and links back from the reader', asy
     'href',
     /card=simulation/,
   );
+  await expect(detail.getByRole('link', { name: /连战/ })).toHaveCount(0);
+  await expect(detail.locator('a[href*="/battle"]')).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
@@ -170,15 +172,13 @@ test('submitting a user template stores it, feeds retrieval and shows on the ski
     .check();
   await editor.getByRole('button', { name: '保存模板', exact: true }).click();
   await expect(editor).toHaveCount(0);
-  // 个人模板库列表出现；联动入口（连战/问星澪）就位；文章内模板区可展开并渲染代码。
+  // 个人模板库列表出现；问星澪入口就位，连战入口已移除；文章内模板区可展开并渲染代码。
   await expect(list).toContainText('已入库');
   const approvedArticle = list
     .locator('article')
     .filter({ has: page.getByRole('heading', { name: '并查集路径压缩模板' }) });
-  await expect(approvedArticle.getByRole('link', { name: '开连战', exact: true })).toHaveAttribute(
-    'href',
-    /\/battle\?skill=dsu/,
-  );
+  await expect(approvedArticle.getByRole('link', { name: '开连战', exact: true })).toHaveCount(0);
+  await expect(approvedArticle.locator('a[href*="/battle"]')).toHaveCount(0);
   await expect(approvedArticle.getByRole('link', { name: '问星澪', exact: true })).toHaveAttribute(
     'href',
     /\?skill=dsu/,

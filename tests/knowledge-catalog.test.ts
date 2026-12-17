@@ -6,7 +6,7 @@ test('knowledge catalog: unique ids, non-empty tags and valid difficulty tiers',
   const ids = knowledgeCards.map((c) => c.id);
   assert.equal(new Set(ids).size, ids.length, '知识点 id 必须唯一');
   for (const card of knowledgeCards) {
-    assert.ok(card.tags.length, `${card.id} 缺少 CF 标签（连战与归因都依赖标签）`);
+    assert.ok(card.tags.length, `${card.id} 缺少 CF 标签（选题与归因都依赖标签）`);
     assert.ok(card.title, `${card.id} 缺少标题`);
     assert.ok(card.aliases.length, `${card.id} 缺少别名`);
     assert.ok(

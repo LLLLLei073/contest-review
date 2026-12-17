@@ -3,7 +3,6 @@ import { agentTool, type AgentTool } from './astra-model.js';
 import { planningDateSchema } from './planning-domain.js';
 import type { ArtifactKind } from './artifact-domain.js';
 import type { ContestPerformance } from './contest-performance.js';
-import type { GrowthSummary } from './growth-domain.js';
 import type { InsightsPayload } from './insights.js';
 import type { MonthlyAlgorithmReport } from './monthly-report.js';
 import type { Statistics, ContestReview } from './domain.js';
@@ -239,12 +238,10 @@ export interface TrainingStatsPayload {
   mastery: InsightsPayload['mastery'];
   difficulty: InsightsPayload['difficulty'];
   activity: InsightsPayload['activity'];
-  battles: InsightsPayload['battles'];
   statistics: Pick<
     Statistics,
     'total' | 'unsolved' | 'mastered' | 'due' | 'pending' | 'submissions' | 'reasons' | 'tags'
   > & { trend: Statistics['trend'] };
-  growth: GrowthSummary;
   forecast: TrainingForecast;
 }
 

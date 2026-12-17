@@ -15,7 +15,6 @@ const difficulty = computed(() =>
   })),
 );
 const maxDifficulty = computed(() => Math.max(1, ...difficulty.value.map((d) => d.total)));
-const battles = computed(() => props.payload?.battles ?? null);
 const forecast = computed(() => props.payload?.forecast ?? null);
 const axes = computed(() => mastery.value.map((m) => m.name));
 const rankedMastery = computed(() => [...mastery.value].sort((a, b) => b.score - a.score));
@@ -75,12 +74,6 @@ const rankedMastery = computed(() => [...mastery.value].sort((a, b) => b.score -
           <span class="mono">{{ count }}</span>
         </li>
       </ul>
-    </section>
-
-    <section v-if="battles?.total" aria-label="连战摘要">
-      <p class="subtle small">
-        连战 {{ battles.total }} 场 · AC {{ battles.solvedProblems }} 题 · 用时 {{ Math.round(battles.totalMinutes / 60) }} 小时
-      </p>
     </section>
 
     <section v-if="forecast" aria-label="目标线预测">

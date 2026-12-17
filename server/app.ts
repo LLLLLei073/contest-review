@@ -5,14 +5,10 @@ import { backupSummary } from '../shared/backup-summary.js';
 import Fastify from 'fastify';
 import { Readable } from 'node:stream';
 import { AgentService } from '../shared/agent-service.js';
-import { growthRoute } from '../shared/growth.js';
 import { LearningService } from '../shared/learning-service.js';
 import { PlanningService } from '../shared/planning-service.js';
 import { ProgramService } from '../shared/program-service.js';
 import { buildHomeCalendar } from '../shared/home-calendar.js';
-import { BattleService } from '../shared/battle-service.js';
-import { mapTheme } from '../shared/battle-theme.js';
-import { generateBattleSummary } from '../shared/battle-summary.js';
 import { monthlyReport } from '../shared/monthly-report.js';
 import staticPlugin from '@fastify/static';
 import { existsSync } from 'node:fs';
@@ -134,14 +130,6 @@ export async function buildApp(
     handler: async (req) =>
       agent.route(req.params.action, req.method, req.body, req.query as Record<string, string>),
   });
-  app.route<{ Params: { action: string } }>({
-    method: ['GET', 'PUT'],
-    url: '/api/growth/:action',
-    handler: async (req) => growthRoute(store, req.params.action, req.method, req.body, req.query),
-  });
-  app.post('/api/growth/weekly/activate', async (req) =>
-    growthRoute(store, 'weekly/activate', 'POST', req.body),
-  );
   app.route<{ Params: { action: string } }>({
     method: ['GET', 'POST'],
     url: '/api/learning/:action',
@@ -483,27 +471,6 @@ export async function buildApp(
   app.get('/api/training/day', async () => store.combinedTrainingDay());
   app.get<{ Querystring: { from?: string; to?: string } }>('/api/training/calendar', async (req) =>
     buildHomeCalendar(store, { from: req.query.from, to: req.query.to }),
-  );
-  const battle = () =>
-    new BattleService(store, undefined, {
-      themeMapper: (theme) => mapTheme(store, aiReviewer, theme),
-      summarizer: (session) => generateBattleSummary(store, aiReviewer, session),
-    });
-  app.get('/api/training/battle', async () => battle().state());
-  app.get('/api/training/battle/records', async () => battle().records());
-  app.get<{ Params: { '*': string } }>('/api/training/battle/*', async (req) =>
-    battle().route(req.params['*'] ?? '', 'GET', undefined, training, cf, () => true),
-  );
-  app.post('/api/training/battle', async (req) => battle().start(req.body));
-  app.post<{ Params: { '*': string } }>('/api/training/battle/*', async (req) =>
-    battle().route(
-      req.params['*'] ?? '',
-      'POST',
-      req.body,
-      training,
-      cf,
-      () => !!sync.running || !!analysis.running || hub.isBusy(),
-    ),
   );
   app.get('/api/training/weekly', async () => store.weeklyProgress());
   app.get('/api/training/pace', async () => ({ bands: store.pace() }));

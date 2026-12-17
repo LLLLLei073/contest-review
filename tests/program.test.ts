@@ -19,7 +19,6 @@ import {
   type TrainingProgram,
 } from '../shared/program-domain.js';
 import { ProgramService } from '../shared/program-service.js';
-import { growthSummary } from '../shared/growth.js';
 import { emptyReview, type Review } from '../shared/domain.js';
 import { localDay } from '../shared/core-store.js';
 import type { Attempt, CFSubmission } from '../shared/domain.js';
@@ -559,38 +558,6 @@ test('recalibrate raises the difficulty after strong completion and eases after 
   assert.deepEqual(easedPreferred, expectedEased);
   s.close();
   s2.close();
-});
-
-test('completing a program feeds the derived growth achievement', () => {
-  const s = new Store(':memory:');
-  s.activate('alice');
-  const completed = {
-    id: 'done1',
-    createdAt: '2026-10-10T00:00:00.000Z',
-    duration: 7,
-    dailyCount: 6,
-    focus: ['动态规划'],
-    basis: '',
-    days: Array.from({ length: 7 }, (_, i) => ({
-      date: `2026-10-${10 + i}`,
-      phase: 'reinforce',
-      theme: 't',
-      focus: ['动态规划'],
-      band: { minimum: 1400, maximum: 1700, preferred: 1500 },
-      problems: [],
-      reasons: {},
-      shortage: null,
-      estimateMinutes: 0,
-    })),
-    status: 'completed',
-  };
-  s.externalPut(programNamespace('alice', ''), 'done1', completed);
-  const summary = growthSummary(s);
-  assert.equal(summary.counts.programs, 1);
-  assert.ok(summary.achievements.find((a) => a.id === 'programs:1')?.unlocked);
-  assert.ok(!summary.achievements.find((a) => a.id === 'programs:3')?.unlocked);
-  assert.equal(summary.achievements.find((a) => a.id === 'programs:1')?.group, 'programs');
-  s.close();
 });
 
 test('carryOver generates the next round with shifted bands and excludes previous problems', () => {

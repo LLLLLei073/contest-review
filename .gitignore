@@ -21,3 +21,8 @@ playwright-report/
 electron-dist/
 desktop-dist/
 .deploy-source/
+# 流程产物与归档（本地保留，不进入版本控制）
+sites/
+.design/
+.design-memory/
+artifacts/

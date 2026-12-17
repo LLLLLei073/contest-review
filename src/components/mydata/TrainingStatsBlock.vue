@@ -5,7 +5,6 @@ import type { Statistics } from '../../../shared/domain';
 import type { WeeklyGoal } from '../../../shared/weekly';
 import type { MonthlySource } from '../../../shared/monthly-report';
 import { useLearningState } from '../../learningState';
-import BattleStatistics from '../BattleStatistics.vue';
 import Metric from '../Metric.vue';
 const LearningActivity = defineAsyncComponent(() => import('../LearningActivity.vue'));
 import MonthlyReport from '../MonthlyReport.vue';
@@ -111,7 +110,6 @@ onBeforeUnmount(() => {
 <template>
   <div>
     <div v-if="error" class="alert error" role="alert">{{ error }}</div>
-    <BattleStatistics v-if="activeSection === 'battles'" />
     <LearningActivity
       v-if="activityOpened"
       v-show="activeSection === 'diagnosis'"

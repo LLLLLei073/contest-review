@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { CalendarDays, ExternalLink, RefreshCw, Sparkles, Repeat, Gauge, Swords } from 'lucide-vue-next';
+import { CalendarDays, ExternalLink, RefreshCw, Sparkles, Repeat, Gauge } from 'lucide-vue-next';
 import { api, notify } from '../../api';
 import { categoryNames, type CategoryName } from '../../../shared/training';
 import { phaseLabels, roleLabels } from '../../../shared/program-domain';
@@ -438,13 +438,6 @@ onMounted(load);
             >
               <Gauge :size="12" /> 校准剩余计划
             </button>
-            <RouterLink
-              v-if="!isDraft && program.status === 'active'"
-              class="small-button"
-              :to="'/battle?theme=' + encodeURIComponent(program.focus.join('+'))"
-            >
-              <Swords :size="12" /> 按焦点开连战
-            </RouterLink>
             <button
               v-if="!isDraft && program.status === 'active'"
               class="small-button"

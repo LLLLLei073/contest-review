@@ -24,7 +24,6 @@ import {
 import type { XcpcCandidate } from '../../shared/xcpc';
 import type { SyncJob } from '../../shared/domain';
 import { appearance, toggleAppearance } from '../composables/useAppearance';
-import { growth } from '../growth';
 const savedSection = sessionStorage.getItem('contest-review:settings-section');
 const savedPlatform = sessionStorage.getItem('contest-review:account-platform');
 const settingsSection = useSection(
@@ -345,7 +344,6 @@ async function sync(mode = 'incremental', resume = false) {
     >
       {{ appearance === 'light' ? '切换深色模式' : '切换明亮模式' }}
     </button>
-    <span v-if="growth" class="small subtle">Lv.{{ growth.level }} · {{ growth.xp }} EXP</span>
   </div>
   <p v-if="recentChecks" class="alert" role="status">正在核对近期提交，完成后即可切换账号。</p>
   <div v-if="browserMode" class="alert">

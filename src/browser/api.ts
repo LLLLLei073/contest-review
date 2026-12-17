@@ -2,14 +2,10 @@ import { trainingContinuations } from '../../shared/training-continuation';
 import { unsupportedBackup } from '../../shared/backup-status';
 import { backupSummary } from '../../shared/backup-summary';
 import { z } from 'zod';
-import { growthRoute } from '../../shared/growth';
 import { LearningService } from '../../shared/learning-service';
 import { PlanningService } from '../../shared/planning-service';
 import { ProgramService } from '../../shared/program-service';
 import { buildHomeCalendar } from '../../shared/home-calendar';
-import { BattleService } from '../../shared/battle-service';
-import { mapTheme } from '../../shared/battle-theme';
-import { generateBattleSummary } from '../../shared/battle-summary';
 import { monthlyReport } from '../../shared/monthly-report';
 import { listAiModels } from '../../shared/ai-models';
 import { attemptSchema, reviewSchema } from '../../shared/domain';
@@ -83,21 +79,7 @@ export async function browserApi<T>(path: string, body?: unknown, method = 'GET'
     if (route === '/training/continuations' && method === 'GET') result = trainingContinuations(store);
     else if (route === '/backup/summary' && method === 'GET') result = backupSummary(store.backup());
     else if (route === '/backup/automatic' && method === 'GET') result = unsupportedBackup;
-    else if (route === '/training/battle' || route.startsWith('/training/battle/')) {
-      const ai = new AiReviewer();
-      const battle = new BattleService(store, undefined, {
-        themeMapper: (theme) => mapTheme(store, ai, theme),
-        summarizer: (session) => generateBattleSummary(store, ai, session),
-      });
-      result = await battle.route(
-        route.slice('/training/battle'.length).replace(/^\//, ''),
-        method,
-        body,
-        training,
-        cf,
-        () => !!sync.running || !!analysis.running || hub.isBusy(),
-      );
-    } else if (route.startsWith('/agent/')) {
+    else if (route.startsWith('/agent/')) {
       const { AgentService } = await import('../../shared/agent-service');
       result = await new AgentService(store, undefined, () => runtime.flush()).route(
         route.slice('/agent/'.length),
@@ -108,15 +90,7 @@ export async function browserApi<T>(path: string, body?: unknown, method = 'GET'
     } else if (route === '/ai/capabilities' && method === 'POST') {
       const config = resolveAiConfiguration(body, aiConfig());
       result = await aiReviewer.capabilities(config);
-    } else if (route.startsWith('/growth/'))
-      result = growthRoute(
-        store,
-        route.slice('/growth/'.length),
-        method,
-        body,
-        Object.fromEntries(url.searchParams),
-      );
-    else if (route.startsWith('/planning/'))
+    } else if (route.startsWith('/planning/'))
       result = new PlanningService(store).route(route.slice('/planning/'.length), method, body);
     else if (route.startsWith('/program/'))
       result = new ProgramService(store).route(route.slice('/program/'.length), method, body);

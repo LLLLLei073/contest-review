@@ -24,7 +24,7 @@ async function readMarks() {
   };
   const nav = source.match(/navMarks[^=]*=\s*\{([\s\S]*?)\};/);
   if (!nav) throw new Error('marks.ts 里找不到 navMarks');
-  const entries = [...nav[1].matchAll(/(sig|battle|me)\s*:\s*\[([\s\S]*?)\]/g)].map((m) => [
+  const entries = [...nav[1].matchAll(/(today|problems|me)\s*:\s*\[([\s\S]*?)\]/g)].map((m) => [
     m[1],
     [...m[2].matchAll(/'([^']+)'/g)].map((x) => x[1]),
   ]);

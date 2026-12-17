@@ -741,7 +741,6 @@ export class PlanningService {
         goal.week,
         goal,
       );
-      if (goal.week === weekStart(this.now())) this.store.activateGrowthWeek(this.now());
       return goal;
     }
     if (action === 'state' && method === 'GET') return this.state();

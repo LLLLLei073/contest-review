@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import { Swords, Target, Lock, Sparkles, BookOpen } from 'lucide-vue-next';
+import { Target, Lock, Sparkles, BookOpen } from 'lucide-vue-next';
 import { api } from '../../api';
 import { difficultyTiers, knowledgeCards, type KnowledgeCard } from '../../../shared/knowledge';
 import { buildLearningPath, type PathNode } from '../../../shared/learning-path';
@@ -416,13 +416,6 @@ defineExpose({ redraw });
                     :to="{ path: '/problems', query: { tag: node.card.tags[0] } }"
                     :aria-label="`查找 ${node.card.title} 相关练习`"
                     >查找相关练习</RouterLink
-                  >
-                  <RouterLink
-                    v-if="!node.locked"
-                    class="text-link"
-                    :to="`/battle?skill=${encodeURIComponent(node.card.id)}`"
-                    :aria-label="`连战 ${node.card.title}`"
-                    ><Swords :size="13" /> 连战</RouterLink
                   >
                   <RouterLink
                     class="text-link"

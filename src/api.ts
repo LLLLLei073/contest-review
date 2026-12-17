@@ -19,7 +19,6 @@ const lastReportSync = new Map<string, string>();
 function learningFeedback(path: string, method: string, data: unknown) {
   if (
     method !== 'GET' &&
-    !path.startsWith('/growth/') &&
     !path.startsWith('/agent/') &&
     !['/learning/monthly-report', '/ai/models'].includes(path)
   )
@@ -64,7 +63,7 @@ export async function api<T>(
   body?: unknown,
   method = body === undefined ? 'GET' : 'POST',
 ): Promise<T> {
-  const recent = path === '/training/recent' || (method !== 'GET' && path.startsWith('/training/battle/'));
+  const recent = path === '/training/recent';
   if (recent) recentChecks.value++;
   try {
     // Literal check (not the exported browserMode): Rollup can only drop this
@@ -108,11 +107,6 @@ export function fullDay(value: string) {
 export const unixTime = (seconds: number) => new Date(seconds * 1000).toLocaleString('zh-CN');
 export const unixDay = (seconds: number) => new Date(seconds * 1000).toLocaleDateString('zh-CN');
 export const statusLabels = { pending: '待复盘', reviewing: '复习中', mastered: '已掌握' };
-export const battleStatusLabels: Record<string, string> = {
-  active: '进行中',
-  paused: '已中断',
-  ended: '已结束',
-};
 export const resultLabels = { independent: '独立做对', hint: '借助提示', failed: '仍未做出' };
 export function localDate(value: string) {
   const d = new Date(value);

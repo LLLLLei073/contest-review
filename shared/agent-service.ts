@@ -20,7 +20,6 @@ import { normalizeWeeklyGoalInput } from './weekly.js';
 import { monthlyReport, monthlyQuerySchema } from './monthly-report.js';
 import { contestPerformance } from './contest-performance.js';
 import { buildInsights } from './insights.js';
-import { growthSummary } from './growth.js';
 import { ReviewWorkflowService, checkpointSchema, stageLabels } from './review-workflow.js';
 import { PlanningService } from './planning-service.js';
 import { planningDateSchema } from './planning-domain.js';
@@ -621,7 +620,7 @@ export class AgentService {
           kind: 'stats' as const,
           title: '学习证据',
           subtitle: period === 'all' ? '全部时间' : '近 30 天',
-          payload: { evidence, reasons, growth: growthSummary(this.store) },
+          payload: { evidence, reasons },
           summary,
         };
       }
@@ -757,7 +756,6 @@ export class AgentService {
           mastery: insights.mastery,
           difficulty: insights.difficulty,
           activity: insights.activity,
-          battles: insights.battles,
           statistics: {
             total: statistics.total,
             unsolved: statistics.unsolved,
@@ -769,7 +767,6 @@ export class AgentService {
             tags: statistics.tags.slice(0, 8),
             trend: statistics.trend.slice(-30),
           },
-          growth: growthSummary(this.store),
           forecast: this.store.forecast(),
         };
         return {
@@ -1276,11 +1273,10 @@ export class AgentService {
         ),
         agentTool(
           'learning_snapshot',
-          '查询当前账号的学习证据、周目标与成长。',
+          '查询当前账号的学习证据与周目标。',
           z.object({}),
           wrap('学习概况', () => ({
             goal: this.store.weeklyGoal(),
-            growth: growthSummary(this.store),
             evidence: new LearningService(this.store).evidence('30'),
             // 错因 top3：复盘勾选的高频错因已反哺选题权重，讲解时可引用。
             reasons: this.store.combinedStatistics('all').reasons.slice(0, 3),

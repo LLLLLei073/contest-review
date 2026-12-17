@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute } from 'vue-router';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { api, browserMode, dataRevision, fullDate, loadSettings, notify, settings, unixDay } from '../api';
 import type { SyncJob } from '../../shared/domain';
@@ -8,16 +8,7 @@ import RadarChart from '../components/charts/RadarChart.vue';
 import DataCenterTabs from '../components/DataCenterTabs.vue';
 import { appearance } from '../composables/useAppearance';
 
-const route = useRoute(),
-  router = useRouter();
-watch(
-  () => route.query.view,
-  (view) => {
-    if (view === 'battles')
-      void router.replace({ path: '/statistics', query: { ...route.query, view: 'battles' } });
-  },
-  { immediate: true },
-);
+const route = useRoute();
 const insights = ref<InsightsPayload | null>(null);
 const forecast = ref<{
   pacePerWeek: number;
@@ -39,7 +30,7 @@ const luoguUser = ref<InsightsPayload['accounts'][number] | null>(null);
 let alive = true;
 let loadSerial = 0;
 let pollTimer: ReturnType<typeof setInterval> | undefined;
-// 连战结束/中断会推进 dataRevision，这里跟随刷新总览
+// 训练数据变化会推进 dataRevision，这里跟随刷新总览
 watch(dataRevision, () => {
   if (alive) void load();
 });
@@ -511,12 +502,6 @@ onBeforeUnmount(() => {
       <p class="small subtle">{{ forecast?.basis ?? '绑定账号并积累练习后，这里会外推难度走势。' }}</p>
     </section>
 
-    <section v-if="insights.battles.total" class="panel insight-panel">
-      <h2>连战摘要</h2>
-      <p>共 {{ insights.battles.total }} 场 · AC {{ insights.battles.solvedProblems }} 题</p>
-      <RouterLink to="/statistics?view=battles">查看连战训练记录 →</RouterLink>
-    </section>
-
     <section class="panel insight-panel" aria-label="Rating 走势">
       <div class="section-head"><h2>Rating 走势</h2></div>
       <svg
@@ -743,29 +728,6 @@ onBeforeUnmount(() => {
 }
 .insight-metrics {
   grid-template-columns: repeat(6, 1fr);
-}
-.battle-metrics {
-  grid-template-columns: repeat(4, 1fr);
-}
-.battle-briefs {
-  list-style: none;
-  padding: 0;
-  margin: 12px 0 0;
-}
-.battle-briefs li {
-  padding: 10px 0;
-  border-top: 1px solid var(--line);
-}
-.battle-brief-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.battle-brief-summary {
-  margin: 6px 0 0;
-  line-height: 1.7;
-  color: var(--ink);
 }
 .insight-columns {
   display: grid;

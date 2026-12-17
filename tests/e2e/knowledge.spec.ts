@@ -69,10 +69,8 @@ test('knowledge reading connects lessons, practice and exact experience sources'
     await expect(article.getByRole('heading', { name: heading, exact: true })).toBeVisible();
   }
   await expect(article).toContainText('边界笔记');
-  await expect(article.getByRole('link', { name: '开始连战 →', exact: true })).toHaveAttribute(
-    'href',
-    /\/battle\?skill=binary-search/,
-  );
+  await expect(article.getByRole('link', { name: /连战/ })).toHaveCount(0);
+  await expect(article.locator('a[href*="/battle"]')).toHaveCount(0);
   await expect(article.getByRole('link', { name: '查看学习路径 →', exact: true })).toHaveAttribute(
     'href',
     /view=plan/,

@@ -6,7 +6,7 @@ import TrainingStatsBlock from '../components/mydata/TrainingStatsBlock.vue';
 
 const source = useSection(['all', 'cf', 'atcoder', 'luogu'] as const, 'all', 'source');
 const activeSection = useSection(
-  ['overview', 'monthly', 'activity', 'diagnosis', 'battles'] as const,
+  ['overview', 'monthly', 'activity', 'diagnosis'] as const,
   'overview',
 );
 const activityPart = useSection(['records', 'distribution', 'reasons'] as const, 'records', 'chart');
@@ -22,7 +22,6 @@ const sections = [
   { id: 'monthly', label: '月度报告' },
   { id: 'activity', label: '练习趋势' },
   { id: 'diagnosis', label: '学情诊断' },
-  { id: 'battles', label: '连战记录' },
 ];
 const activitySections = [
   { id: 'records', label: '重做与题单' },

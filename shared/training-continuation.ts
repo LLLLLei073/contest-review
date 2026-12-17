@@ -1,8 +1,7 @@
 import type { CoreStore } from './core-store.js';
-import { BattleService } from './battle-service.js';
 import { ReviewWorkflowService, stageLabels } from './review-workflow.js';
 export interface TrainingContinuation {
-  kind: 'workflow' | 'battle';
+  kind: 'workflow';
   id: string;
   title: string;
   stage: string;
@@ -41,17 +40,6 @@ export function trainingContinuations(store: CoreStore): TrainingContinuation[] 
     } catch {
       /* Invalid or foreign contexts must never become continuation links. */
     }
-  }
-  for (const row of new BattleService(store).records()) {
-    if (row.status === 'ended') continue;
-    result.push({
-      kind: 'battle',
-      id: row.id,
-      title: row.theme,
-      stage: row.pendingCount ? '待补评' : row.status === 'paused' ? '已暂停' : '当前题目',
-      updatedAt: row.updatedAt,
-      href: '/battle?sessionId=' + encodeURIComponent(row.id) + '&continue=1',
-    });
   }
   return result.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
 }

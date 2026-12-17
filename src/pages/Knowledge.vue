@@ -856,11 +856,6 @@ watch(owner, () => {
           <RouterLink
             v-if="t.knowledgeIds.length"
             class="small-button"
-            :to="{ path: '/battle', query: { skill: t.knowledgeIds[0] } }"
-            >开连战</RouterLink
-          ><RouterLink
-            v-if="t.knowledgeIds.length"
-            class="small-button"
             :to="{
               path: '/',
               query: {

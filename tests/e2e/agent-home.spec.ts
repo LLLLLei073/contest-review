@@ -119,10 +119,11 @@ async function mockModel(page: import('@playwright/test').Page) {
     // 「卡片」：调一个会产出卡片的只读工具（错题检索）。
     const card = request.messages.some((m: { content?: string }) => m.content?.includes('卡片'));
     // 计划类写操作：模型只能通过 propose_change 生成待确认方案。
-    const userText = request.messages
-      .filter((m: { role?: string }) => m.role === 'user')
-      .map((m: { content?: string }) => String(m.content ?? ''))
-      .join('\n');
+    const userText =
+      request.messages
+        .filter((m: { role?: string }) => m.role === 'user')
+        .map((m: { content?: string }) => String(m.content ?? ''))
+        .at(-1) ?? '';
     const planChange = userText.includes('调题单');
     const weeklyChange = userText.includes('换图论');
     const programChange = userText.includes('七天计划');

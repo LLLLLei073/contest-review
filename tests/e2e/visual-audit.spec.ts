@@ -43,7 +43,7 @@ test('all workbench pages fit three viewports', async ({ page }, info) => {
     '/simulation',
     '/statistics',
     '/knowledge',
-    '/growth',
+    '/today',
     '/my',
     '/settings',
   ];

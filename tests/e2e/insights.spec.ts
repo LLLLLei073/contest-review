@@ -182,12 +182,9 @@ test('insights aggregates bound accounts, radar and charts from a full payload',
   await expect(page.locator('.radar-legend-item')).toHaveCount(2);
   // 难度分布与活跃趋势堆叠柱
   await expect(page.locator('.stacked-chart')).toHaveCount(2);
-  // 总览保留摘要，详细训练记录集中在训练统计。
-  await expect(page.getByRole('heading', { name: '连战摘要' })).toBeVisible();
-  await expect(page.getByRole('link', { name: '查看连战训练记录' })).toHaveAttribute(
-    'href',
-    /statistics\?view=battles/,
-  );
+  // 连战支线已清退：总览不再展示连战摘要或跳转。
+  await expect(page.getByRole('heading', { name: '连战摘要' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '查看连战训练记录' })).toHaveCount(0);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.emulateMedia({ reducedMotion: 'reduce' });

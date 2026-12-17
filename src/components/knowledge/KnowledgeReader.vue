@@ -186,9 +186,6 @@ const cardLink = (id: string) => ({
         >
           {{ reading.favorites.includes(selected.id) ? '取消收藏' : '收藏知识' }}
         </button>
-        <RouterLink :to="{ path: '/battle', query: { skill: selected.id } }" class="button"
-          >开始连战 →</RouterLink
-        >
         <RouterLink :to="{ path: '/problems', query: { tag: selected.tags[0] } }" class="small-button"
           >查找相关练习 →</RouterLink
         >
