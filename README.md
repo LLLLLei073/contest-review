@@ -1,6 +1,10 @@
 # 回解 · 算法竞赛错题复盘
 
-个人使用、本地存储的算法竞赛复盘系统。导入 Codeforces 和 AtCoder 公开提交，保留失败题目并安排重做；也可独立绑定 XCPC Rating 选手，将公开比赛成绩汇入比赛复盘。
+「回解」把算法竞赛里做错的题真正消化掉：导入 Codeforces / AtCoder 公开提交，自动生成每日题单并按间隔安排复习，每场比赛结束后汇总 Rating 变化与复盘建议；也可独立绑定 XCPC Rating 选手，把公开比赛成绩纳入复盘。
+
+- **本地 SQLite 版**：Windows 双击 `start.cmd`，打开 http://127.0.0.1:3210，数据保存在本机 SQLite；命令行与开发模式见[本地 SQLite 版启动](#本地-sqlite-版启动)。
+- **GitHub Pages 版**：访问 https://lllllei073.github.io/contest-review/ ，数据保存在当前浏览器 IndexedDB，无需安装或启动后端；本地预览见[在线使用](#在线使用github-pages)。
+- **Electron 桌面版**：`npm run desktop:dist` 打包安装包与便携版，与本地 SQLite 版功能一致，无需浏览器和终端常驻；详见[桌面版](#桌面版windows)。
 
 界面采用清爽专业的训练工作台，提供明暗主题、快捷操作、原创学习伙伴与成长收藏。首次 AC、重做和有效复盘获得可追溯经验，点亮成就并解锁外观与配色；成长等级与算法掌握度分别记录。规则、接口与素材说明见 [成长系统说明](docs/terminal-growth.md)。
 
