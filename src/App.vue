@@ -48,13 +48,13 @@ onMounted(async () => {
 });
 
 /**
- * 其他页面触发只读工具时（例如在「开练」页按 ⌘K 读比赛复盘），
- * 回到对话首页再执行，产物仍然出现在对话流里。
+ * 其他页面触发只读工具时（例如在「错题」页按 ⌘K 读比赛复盘），
+ * 回到星澪教练页再执行，产物仍然出现在对话流里。
  */
 function onRunTool(event: Event) {
   const detail = (event as CustomEvent<{ name: string; input?: Record<string, unknown> }>).detail;
   if (!detail?.name) return;
-  void router.push({ path: '/', query: { tool: detail.name } });
+  void router.push({ path: '/coach', query: { tool: detail.name } });
 }onMounted(() => window.addEventListener('astra:run-tool', onRunTool));
 
 let pendingFocusPath: string | null = null;
@@ -77,7 +77,7 @@ onUnmounted(() => {
   window.removeEventListener('astra:run-tool', onRunTool);
 });
 
-/* ---- 底部三段导航：Sig / 开练 / 我的 ---- */
+/* ---- 底部三段导航：今日 / 错题 / 我的 ---- */
 const tabRoutes = navigation.map((item) => item.to);
 const showTabBar = () => tabRoutes.includes(route.path);
 const tabGroup = ref<HTMLElement | null>(null);
@@ -125,7 +125,8 @@ watch(initialized, (ready) => {
 
 /* ---- 详情页的轻量页头：返回 + 标题 + 更多 ---- */
 const detailTitles: Record<string, string> = {
-  '/classic': '今日训练',
+  '/': '今日训练',
+  '/coach': '星澪教练',
   '/contests': '比赛复盘',
   '/problems': '错题复盘',
   '/knowledge': '知识中心',
@@ -236,7 +237,7 @@ function goBack() {
                 aria-hidden="true"
               >
                 <path
-                  v-for="(d, index) in navMarks[item.icon as 'sig' | 'battle' | 'me']"
+                  v-for="(d, index) in navMarks[item.icon as keyof typeof navMarks]"
                   :key="index"
                   :d="d"
                   pathLength="1"

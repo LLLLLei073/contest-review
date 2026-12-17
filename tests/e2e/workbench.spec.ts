@@ -18,7 +18,7 @@ test('workspace appearance persists and command search supports keyboard, focus 
   await expect(page.getByRole('heading', { name: '赛后补题清单' })).toBeVisible();
   await page.getByRole('button', { name: '比赛报告', exact: true }).click();
   await expect(page.getByRole('heading', { name: '赛后补题清单' })).toBeHidden();
-  await page.goto(pages ? './#/classic' : '/classic');
+  await page.goto(pages ? './#/' : '/');
   await page.getByRole('button', { name: '计划', exact: true }).click();
   await expect(page.locator('.planning-workspace')).toBeVisible();
   await page.getByRole('button', { name: '今日题单', exact: true }).click();
@@ -44,11 +44,14 @@ test('workspace appearance persists and command search supports keyboard, focus 
   await expect(page.getByRole('dialog', { name: '想从哪里继续？' })).not.toBeVisible();
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 960 });
-    // 详情页没有底部导航，常驻入口只在三个主页面。
-    await expect(page.locator('.tab-bar a')).toHaveCount(0);
+    // 错题库是三个常驻主页面之一，保留底部导航。
+    await expect(page.locator('.tab-bar a')).toHaveCount(3);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath(`workbench-light-${width}.png`), fullPage: true });
   }
+  // 非主循环页面（比赛复盘）没有底部导航。
+  await page.goto(pages ? './#/contests' : '/contests');
+  await expect(page.locator('.tab-bar a')).toHaveCount(0);
   await page.goto(pages ? './#/' : '/');
   await expect(page.locator('.tab-bar a')).toHaveCount(3);
   await page.keyboard.press('Control+k');

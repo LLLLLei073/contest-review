@@ -19,9 +19,11 @@ const router = createRouter({
     return { top: 0 };
   },
   routes: [
-    // Agent 对话首页；经典训练台保留在 /classic，作为无 AI 时的降级界面。
-    { path: '/', component: AgentHome },
-    { path: '/classic', component: () => import('./pages/Dashboard.vue') },
+    // 首页恒为今日训练；/classic 保留重定向，兼容旧链接与深链参数。
+    { path: '/', component: () => import('./pages/Dashboard.vue') },
+    { path: '/classic', redirect: (to) => ({ path: '/', query: to.query }) },
+    // 星澪 AI 教练作为二级页：保留对话、引导复盘与只读卡片，不再占首页与底部导航。
+    { path: '/coach', component: AgentHome },
     { path: '/battle', component: () => import('./pages/Battle.vue') },
     { path: '/problems', component: () => import('./pages/AgentView.vue') },
     { path: '/problems/:key', component: () => import('./pages/AgentView.vue') },
@@ -33,8 +35,8 @@ const router = createRouter({
     { path: '/knowledge', component: () => import('./pages/Knowledge.vue') },
     { path: '/my', component: () => import('./pages/MySpace.vue') },
     { path: '/growth', component: () => import('./pages/Growth.vue') },
-    // 旧对话页已并入 Agent 首页，保留 query 重定向让深链接继续可用。
-    { path: '/companion', redirect: (to) => ({ path: '/', query: to.query }) },
+    // 旧对话页已并入星澪教练页，保留 query 重定向让深链接继续可用。
+    { path: '/companion', redirect: (to) => ({ path: '/coach', query: to.query }) },
     { path: '/settings', component: () => import('./pages/Settings.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

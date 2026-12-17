@@ -113,7 +113,7 @@ test('home quick commands leave one tool trace line instead of dumping card data
     }
   });
   await restore(page, pages);
-  await page.goto(pages ? './#/' : '/');
+  await page.goto(pages ? './#/coach' : '/coach');
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
 
   // 工具调用改为通过 ⌘K 命令面板触发（与卡片 CTA 共用同一 runXxx()）。

@@ -26,7 +26,7 @@ export function registerToolRunner(runner: ToolRunner | null) {
 
 /**
  * 有页面注册时把产物送进对话流；
- * 没有注册者（例如在「开练」「我的」页触发）就请求回到对话首页执行，
+ * 没有注册者（例如在「错题」「我的」页触发）就请求回到星澪教练页执行，
  * 产物仍然出现在对话流里，不会静默消失。
  */
 async function runAgentTool(name: string, input: Record<string, unknown> = {}) {

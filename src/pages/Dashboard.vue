@@ -9,7 +9,6 @@ import { useLearningState } from '../learningState';
 const LearningActivity = defineAsyncComponent(() => import('../components/LearningActivity.vue'));
 const PlanningWorkspace = defineAsyncComponent(() => import('../components/training/PlanningWorkspace.vue'));
 const ProgramPanel = defineAsyncComponent(() => import('../components/training/ProgramPanel.vue'));
-import GrowthHero from '../components/GrowthHero.vue';
 import TrainingLane from '../components/training/TrainingLane.vue';
 import NextAction from '../components/training/NextAction.vue';
 import AttemptForm, { type AttemptResult } from '../components/training/AttemptForm.vue';
@@ -194,7 +193,7 @@ watch(
       <p>理解，来自再次验证。</p>
     </div>
     <div class="button-row">
-      <RouterLink to="/battle" class="button primary">开始连战 →</RouterLink
+      <RouterLink to="/contests" class="button primary">比赛复盘 →</RouterLink
       ><span class="date-chip"><CalendarDays :size="16" />{{ date }}</span>
     </div>
   </div>
@@ -208,6 +207,7 @@ watch(
     </nav>
     <p v-if="section === 'today' && summaryLoadingNotice" role="status">正在读取训练摘要…</p>
     <div v-show="section === 'today'" class="training-shortcuts" :aria-busy="learning.loading.value">
+      <RouterLink to="/problems">错题本与复盘 →</RouterLink>
       <RouterLink to="/?view=plan"
         >计划：{{
           latestRevision?.kind === 'revision'
@@ -347,5 +347,4 @@ watch(
       </p>
     </template>
   </div>
-  <GrowthHero v-if="section === 'today'" />
 </template>

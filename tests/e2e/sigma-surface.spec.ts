@@ -2,21 +2,22 @@ import { test, expect } from '@playwright/test';
 
 /**
  * Sigma 形态的反向验收：界面必须「变轻」，而不是靠新增控件堆出来。
- * 每一条都对应实现方案第 3 节的验收口径。
+ * M1 起首页归位到今日训练：底部三项对应主循环 今日 / 错题 / 我的，
+ * 星澪教练迁到 /coach 二级页，不再占首页与底部导航。
  */
 
 const ROUTES = [
   '/',
-  '/battle',
-  '/my',
-  '/classic',
-  '/contests',
   '/problems',
+  '/my',
+  '/coach',
+  '/contests',
   '/insights',
   '/knowledge',
   '/growth',
   '/statistics',
   '/settings',
+  '/battle',
 ];
 
 const FORBIDDEN = [
@@ -28,18 +29,6 @@ const FORBIDDEN = [
   'AGENT ORCHESTRATED',
   '历史成长已汇总',
 ];
-
-/** 固定对话模式首页，保证首页断言不受 AI 配置影响。 */
-async function useAgentHome(page: import('@playwright/test').Page, pages: boolean) {
-  await page.addInitScript(() => {
-    try {
-      window.localStorage.setItem('contest-review:home-mode', 'agent');
-    } catch {
-      /* 隐私模式下不可写 */
-    }
-  });
-  return pages ? './#/' : '/';
-}
 
 test('no sidebar, no aside and only three persistent entries', async ({ page }, info) => {
   const pages = info.project.name === 'pages';
@@ -54,72 +43,50 @@ test('no sidebar, no aside and only three persistent entries', async ({ page }, 
     ).toBe(0);
   }
   // 常驻入口只有底部三项，且只在三个主页面出现。
-  for (const route of ['/', '/battle', '/my']) {
+  for (const route of ['/', '/problems', '/my']) {
     await page.goto(target(route));
     await expect(page.locator('.tab-bar a')).toHaveCount(3);
+    await expect(page.locator('.tab-bar a')).toHaveText(['今日', '错题', '我的']);
   }
   await page.goto(target('/contests'));
   await expect(page.locator('.tab-bar a')).toHaveCount(0);
+  await page.goto(target('/coach'));
+  await expect(page.locator('.tab-bar a')).toHaveCount(0);
 });
 
-test('home first screen keeps only the question, suggestions, input and tab bar', async ({
+test('home first screen is today training with 今日 / 错题 / 我的 tabs and no chat composer', async ({
   page,
 }, info) => {
   const pages = info.project.name === 'pages';
-  await useAgentHome(page, pages);
-  await page.goto(pages ? './#/' : '/');
-  await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
-  // 等首屏骨架稳定：卡片加载完成前布局会位移，此时测量没有意义。
-  await expect(page.getByLabel('发送给星澪的消息')).toBeVisible();
-  await page.waitForTimeout(800);
-  // 首屏视口内的按钮只有发送（≤2）。
-  // 上下文工具切换（切换到引导复盘）只在带题目/比赛上下文时出现，属于
-  // 「能力工具化」的一部分，不计入骨架按钮。
-  const viewportButtons = await page.evaluate(
-    () =>
-      [...document.querySelectorAll('button')].filter((el) => {
-        if (el.classList.contains('agent-guided-toggle')) return false;
-        const rect = el.getBoundingClientRect();
-        return rect.top >= 0 && rect.bottom <= innerHeight && rect.width > 0;
-      }).length,
-  );
-  expect(viewportButtons).toBeLessThanOrEqual(2);
-  // 首屏骨架（不含卡片内部控件）只有发送与记忆偏好两个按钮。
-  // 关闭的 ⌘K 对话框不渲染结果列表，因此不产生隐藏按钮。
-  const chromeButtons = await page.evaluate(
-    () =>
-      [...document.querySelectorAll('button')].filter(
-        (el) => !el.closest('.agent-card') && !el.classList.contains('agent-guided-toggle'),
-      ).length,
-  );
-  expect(chromeButtons).toBeLessThanOrEqual(2);
-  // 示例话术是纯文字，不是按钮，也不是链接。
-  const suggestions = page.locator('.home-suggestion');
-  await expect(suggestions).toHaveCount(4);
-  for (const tag of await suggestions.evaluateAll((nodes) => nodes.map((n) => n.tagName))) {
-    expect(tag).not.toBe('BUTTON');
-    expect(tag).not.toBe('A');
-  }
-  // 点按只填充输入框，不跳转、不自动发送。
-  await page.getByTestId('home-suggestion-1').click();
-  await expect(page.getByLabel('发送给星澪的消息')).toHaveValue('这周该练什么');
-  // 首页底部只有输入栏与底部导航。
-  const below = await page.evaluate(() => {
-    const main = document.querySelector('#main-content')!;
-    const tab = main.querySelector('.tab-bar')!;
-    return [...tab.parentElement!.children].filter(
-      (el) => el !== tab && el !== tab.previousElementSibling && (el as HTMLElement).offsetParent !== null,
-    ).length;
-  });
-  expect(below).toBe(0);
-  expect(await page.locator('.home-footer').count()).toBe(0);
-  expect(await page.locator('[class*="voice"]').count()).toBe(0);
+  const target = (path: string) => (pages ? './#' + path : path);
+  await page.goto(target('/'));
+  await expect(page.getByRole('heading', { name: '今日训练' })).toBeVisible();
+  await expect(page.locator('.astra-composer')).toHaveCount(0);
+  await expect(page.locator('.growth-hero')).toHaveCount(0);
+  await expect(page.locator('.tab-bar a')).toHaveCount(3);
+  await expect(page.locator('.tab-bar a')).toHaveText(['今日', '错题', '我的']);
+  await expect(page.locator('.page-head .button.primary')).toHaveText('比赛复盘 →');
+
+  // 移动端不依赖物理键盘：底部 Tab 1 次点击进错题；从「我的」2 次点击内进比赛复盘 / 设置 / 备份。
+  await page.setViewportSize({ width: 390, height: 844 });
+  const tabBar = page.locator('.tab-bar');
+  await tabBar.getByRole('link', { name: '错题' }).click();
+  await expect(page).toHaveURL(/\/problems$/);
+  await expect(page.getByRole('heading', { name: /^错题库/ })).toBeVisible();
+  await tabBar.getByRole('link', { name: '我的' }).click();
+  await expect(page).toHaveURL(/\/my$/);
+  const links = page.locator('.my-links');
+  await expect(links.getByRole('link', { name: /^比赛复盘/ })).toBeVisible();
+  await expect(links.getByRole('link', { name: /^备份与恢复/ })).toBeVisible();
+  await expect(links.getByRole('link', { name: /^设置与数据/ })).toBeVisible();
+  await links.getByRole('link', { name: /^备份与恢复/ }).click();
+  await expect(page).toHaveURL(/\/settings\?view=backup$/);
+  await expect(page.getByRole('heading', { name: '备份与恢复' })).toBeVisible();
 });
 
 test('forbidden strings and legacy containers are gone everywhere', async ({ page }, info) => {
   const pages = info.project.name === 'pages';
   const target = (path: string) => (pages ? './#' + path : path);
-  await useAgentHome(page, pages);
   for (const route of ROUTES) {
     await page.goto(target(route));
     const text = await page.locator('body').innerText();
@@ -132,7 +99,6 @@ test('forbidden strings and legacy containers are gone everywhere', async ({ pag
 
 test('no automatic growth toast and read cards carry no call to action', async ({ page }, info) => {
   const pages = info.project.name === 'pages';
-  await useAgentHome(page, pages);
   await page.goto(pages ? './#/' : '/');
   await page.waitForTimeout(2000);
   const toasts = await page.locator('.toast-stack').innerText();
@@ -150,7 +116,6 @@ test('no automatic growth toast and read cards carry no call to action', async (
 test('one solid call to action per screen and no hard-coded colors', async ({ page }, info) => {
   const pages = info.project.name === 'pages';
   const target = (path: string) => (pages ? './#' + path : path);
-  await useAgentHome(page, pages);
   for (const route of ROUTES) {
     await page.goto(target(route));
     expect(await page.locator('.cta').count()).toBeLessThanOrEqual(1);
@@ -160,7 +125,6 @@ test('one solid call to action per screen and no hard-coded colors', async ({ pa
 
 test('custom marks share one stroke width and the brand assets exist', async ({ page }, info) => {
   const pages = info.project.name === 'pages';
-  await useAgentHome(page, pages);
   await page.goto(pages ? './#/' : '/');
   await expect(page.locator('.tab-bar svg')).toHaveCount(3);
   // stroke-width 挂在 <svg> 上（后代继承），因此读 svg 自身的属性。
@@ -177,7 +141,6 @@ test('custom marks share one stroke width and the brand assets exist', async ({ 
 
 test('the tab indicator springs and snaps under reduced motion', async ({ page }, info) => {
   const pages = info.project.name === 'pages';
-  await useAgentHome(page, pages);
   await page.goto(pages ? './#/' : '/');
   const indicator = page.locator('.tab-indicator');
   await expect(indicator).toBeVisible();
@@ -195,7 +158,7 @@ test('the tab indicator springs and snaps under reduced motion', async ({ page }
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.reload();
-  await page.locator('.tab-bar').getByRole('link', { name: '开练' }).click();
+  await page.locator('.tab-bar').getByRole('link', { name: '错题' }).click();
   const reduced = (await indicator.boundingBox())!.x;
   expect(reduced).toBeGreaterThan(0);
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
@@ -218,8 +181,10 @@ test('my space renders the personal training data in place', async ({ page }, in
   await expect(page.locator('.review-record-list, .quiet-empty').first()).toBeVisible();
   await page.getByRole('button', { name: '成长与里程碑' }).click();
   await expect(page.locator('.growth-level, .quiet-empty').first()).toBeVisible();
-  // 设置入口在「我的」底部。
-  await page.getByRole('link', { name: /设置与数据/ }).click();
+  // 二级入口可从「我的」页直达。
+  await expect(page.getByRole('link', { name: '比赛复盘 →' })).toHaveAttribute('href', /\/contests$/);
+  await expect(page.getByRole('link', { name: '设置与数据 →' })).toHaveAttribute('href', /\/settings$/);
+  await page.getByRole('link', { name: '设置与数据 →' }).click();
   await expect(page).toHaveURL(/settings/);
 });
 

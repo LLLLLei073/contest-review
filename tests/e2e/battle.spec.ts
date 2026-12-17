@@ -144,5 +144,8 @@ test('battle entry chooses the knowledge card, starts an isolated round and hand
   await page.getByRole('button', { name: '继续连战', exact: true }).click();
   await expect(page.locator('.battle-problem-title')).toBeVisible();
   await page.goto(target('/'));
-  await expect(page.getByRole('link', { name: '开始连战 →', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: '比赛复盘 →', exact: true })).toBeVisible();
+  // 连战退出底部导航后，仍可从「我的」页的更多入口直达。
+  await page.goto(target('/my'));
+  await expect(page.getByRole('link', { name: '知识点连战', exact: true })).toHaveAttribute('href', /\/battle$/);
 });

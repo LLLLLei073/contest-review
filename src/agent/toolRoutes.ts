@@ -9,17 +9,17 @@ import type { AgentRecord } from '../../shared/agent-domain';
  * 而不是把整张表铺在对话里。
  */
 const toolRoutes: Record<string, string> = {
-  今日概况: '/classic',
+  今日概况: '/',
   错题检索: '/problems',
   掌握度: '/statistics',
-  计划预览: '/classic?view=plan',
+  计划预览: '/?view=plan',
   知识检索: '/knowledge',
   学习证据: '/statistics',
   比赛复盘: '/contests',
   数据中心: '/insights',
   题目详情: '/problems',
   月度报告: '/statistics?view=monthly',
-  未来计划预览: '/classic?view=plan',
+  未来计划预览: '/?view=plan',
   学习概况: '/statistics',
   测评机数据: '/problems',
   题目资料: '/problems',

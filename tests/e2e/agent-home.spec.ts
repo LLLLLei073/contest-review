@@ -23,16 +23,8 @@ function fixture() {
   return b;
 }
 
-/** 固定首页模式：必须在任何导航之前设置（Pages 的 hash 跳转不会重新加载文档）。 */
-async function setHomeMode(page: import('@playwright/test').Page, mode: 'agent' | 'classic' | 'auto') {
-  await page.addInitScript((value) => {
-    try {
-      window.localStorage.setItem('contest-review:home-mode', value);
-    } catch {
-      /* 隐私模式下不可写 */
-    }
-  }, mode);
-}
+/** 星澪教练页地址：M1 起从 `/` 迁到 `/coach`。 */
+const coach = (pages: boolean) => (pages ? './#/coach' : '/coach');
 
 async function restoreBackup(page: import('@playwright/test').Page, pages: boolean) {
   await page.goto(pages ? './#/settings?view=backup' : '/settings?view=backup');
@@ -194,7 +186,7 @@ async function mockRepeatingModel(page: import('@playwright/test').Page) {
   });
 }
 
-test('agent home shows real cards without waiting for the model, and degrades to the classic view', async ({
+test('coach page shows real cards without waiting for the model and keeps the conversation', async ({
   page,
 }, info) => {
   const pages = info.project.name === 'pages';
@@ -204,15 +196,16 @@ test('agent home shows real cards without waiting for the model, and degrades to
     await mockCodeforces(page);
     await mockModel(page);
   }
-  await setHomeMode(page, 'agent');
   await restoreBackup(page, pages);
 
-  await page.goto(pages ? './#/' : '/');
+  await page.goto(coach(pages));
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
   // 首屏概况来自真实数据（直调工具），但对话里只留一行工具轨迹，不铺开卡片。
   const briefing = page.locator('.agent-trace').filter({ hasText: '今日概况' }).first();
   await expect(briefing).toBeVisible();
-  await expect(briefing.getByRole('link', { name: '查看数据' })).toHaveAttribute('href', /classic/);
+  const dataHref = await briefing.getByRole('link', { name: '查看数据' }).getAttribute('href');
+  expect(dataHref).not.toMatch(/classic/);
+  expect(dataHref).toMatch(pages ? /#\/$/ : /^\/$/);
   await expect(page.locator('.astra-dialog .agent-card')).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('agent-home-desktop.png'), fullPage: true });
   // 示例话术是纯文字，点按只填充输入框，不直接触发工具。
@@ -228,14 +221,24 @@ test('agent home shows real cards without waiting for the model, and degrades to
   expect(errors).toEqual([]);
 });
 
-test('classic mode keeps the classic training view reachable', async ({ page }, info) => {
+test('home always opens today training, classic redirects and companion keeps its query on /coach', async ({
+  page,
+}, info) => {
   const pages = info.project.name === 'pages';
   if (pages) await mockCodeforces(page);
-  await setHomeMode(page, 'classic');
   await restoreBackup(page, pages);
   await page.goto(pages ? './#/' : '/');
   await expect(page.getByRole('heading', { name: '今日训练' })).toBeVisible();
-  await expect(page.locator('.agent-degrade')).toContainText('经典模式');
+  await expect(page.locator('.astra-composer')).toHaveCount(0);
+  await expect(page.locator('.tab-bar a')).toHaveText(['今日', '错题', '我的']);
+  await expect(page.locator('.growth-hero')).toHaveCount(0);
+  await page.goto(pages ? './#/classic?view=plan' : '/classic?view=plan');
+  await expect(page).toHaveURL(pages ? /#\/\?view=plan/ : /\/\?view=plan/);
+  await expect(page.getByRole('heading', { name: '今日训练' })).toBeVisible();
+  await page.goto(pages ? './#/companion?problemKey=9800%3AA' : '/companion?problemKey=9800%3AA');
+  await expect(page).toHaveURL(pages ? /#\/coach\?problemKey=/ : /\/coach\?problemKey=/);
+  await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
+  await expect(page.locator('.astra-composer')).toHaveCount(1);
 });
 
 test('tool traces read in call order and never repeat the same call twice', async ({ page }, info) => {
@@ -244,9 +247,8 @@ test('tool traces read in call order and never repeat the same call twice', asyn
     await mockCodeforces(page);
     await mockRepeatingModel(page);
   }
-  await setHomeMode(page, 'agent');
   await restoreBackup(page, pages);
-  await page.goto(pages ? './#/' : '/');
+  await page.goto(coach(pages));
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
 
   // 「重复调用」标记让夹具模型连着两次请求同一个工具、同一组参数。
@@ -278,9 +280,8 @@ test('body text and tool traces interleave in the order they really happened', a
     await mockCodeforces(page);
     await mockModel(page);
   }
-  await setHomeMode(page, 'agent');
   await restoreBackup(page, pages);
-  await page.goto(pages ? './#/' : '/');
+  await page.goto(coach(pages));
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
 
   // 「交错」：模型先说一句，再调工具，最后给结论。
@@ -314,9 +315,8 @@ test('a tool that produces a card is shown once while the answer is still genera
     await mockCodeforces(page);
     await mockModel(page);
   }
-  await setHomeMode(page, 'agent');
   await restoreBackup(page, pages);
-  await page.goto(pages ? './#/' : '/');
+  await page.goto(coach(pages));
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
 
   // 「卡片」：模型调一个会产出卡片的只读工具；「很慢」把回答拖后，留出生成中的时间窗。
@@ -351,9 +351,8 @@ test('the conversation follows new output to the bottom', async ({ page }, info)
     await mockCodeforces(page);
     await mockModel(page);
   }
-  await setHomeMode(page, 'agent');
   await restoreBackup(page, pages);
-  await page.goto(pages ? './#/' : '/');
+  await page.goto(coach(pages));
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
 
   // 视口压矮一点，让对话区真的能滚动。
@@ -415,9 +414,8 @@ test('a view the user scrolled up is not dragged back to the bottom', async ({ p
     await mockCodeforces(page);
     await mockModel(page);
   }
-  await setHomeMode(page, 'agent');
   await restoreBackup(page, pages);
-  await page.goto(pages ? './#/' : '/');
+  await page.goto(coach(pages));
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
 
   // 视口压矮一点，让对话区真的能滚动。
@@ -442,9 +440,8 @@ test('a scrolled-up view is respected even when the chat area renders after moun
     await mockCodeforces(page);
     await mockModel(page);
   }
-  await setHomeMode(page, 'auto');
   await restoreBackup(page, pages);
-  await page.goto(pages ? './#/' : '/');
+  await page.goto(coach(pages));
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
 
   await page.setViewportSize({ width: 1440, height: 420 });
@@ -466,9 +463,8 @@ test('conversation history is reachable, named by the first message and survives
     await mockCodeforces(page);
     await mockModel(page);
   }
-  await setHomeMode(page, 'agent');
   await restoreBackup(page, pages);
-  await page.goto(pages ? './#/' : '/');
+  await page.goto(coach(pages));
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
 
   // 聊一句，产生一段可回溯的对话。

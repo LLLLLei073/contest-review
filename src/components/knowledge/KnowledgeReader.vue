@@ -195,7 +195,7 @@ const cardLink = (id: string) => ({
         <RouterLink
           class="small-button"
           :to="{
-            path: '/',
+            path: '/coach',
             query: { ask: '请结合我的复盘，解释' + selected.title + '的适用条件和常见错误。' },
           }"
         >

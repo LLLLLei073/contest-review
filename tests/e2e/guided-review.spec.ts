@@ -77,8 +77,8 @@ test('guided review persists checkpoints, separates hypotheses and finishes with
   // 否则紧随的深链跳转会读到旧数据（会话接口仍报「请先绑定学习账号」）。
   await expect(page.getByText(/恢复成功|备份恢复完成/).first()).toBeVisible();
   await expect(page.locator('.profile-chip')).toContainText('guided_browser');
-  // 引导复盘统一到对话首页（带题目上下文预填）。
-  await page.goto(target('/?problemKey=9600%3AA'));
+  // 引导复盘在星澪教练页（带题目上下文预填）。
+  await page.goto(target('/coach?problemKey=9600%3AA'));
   await page.getByRole('button', { name: '切换到引导复盘' }).click();
   await page.getByRole('button', { name: '开始引导复盘' }).click();
   await expect(page.getByLabel('我的回答')).toBeVisible();

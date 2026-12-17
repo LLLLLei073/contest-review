@@ -11,27 +11,16 @@ import { test, expect } from '@playwright/test';
 
 const WIDTHS = [1440, 900, 390];
 
-/** 固定对话模式首页，保证首页断言不受 AI 配置影响。 */
-async function useAgentHome(page: import('@playwright/test').Page, pages: boolean) {
-  await page.addInitScript(() => {
-    try {
-      window.localStorage.setItem('contest-review:home-mode', 'agent');
-    } catch {
-      /* 隐私模式下不可写 */
-    }
-  });
-  return pages ? './#/' : '/';
-}
-
 test('the tab bar stays flush with the viewport bottom and the indicator follows the active tab', async ({
   page,
 }, info) => {
   const pages = info.project.name === 'pages';
-  const target = await useAgentHome(page, pages);
+  const target = pages ? './#/' : '/';
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(target);
   await expect(page.locator('.tab-bar')).toBeVisible();
   await expect(page.locator('.tab-bar a')).toHaveCount(3);
+  await expect(page.locator('.tab-bar a')).toHaveText(['今日', '错题', '我的']);
   const indicator = page.locator('.tab-indicator');
   await expect(indicator).toBeVisible();
 
@@ -73,33 +62,32 @@ test('the tab bar stays flush with the viewport bottom and the indicator follows
   }
 });
 
-test('the composer is never covered by the tab bar and toasts stay above it', async ({ page }, info) => {
+test('page content and toasts stay clear of the tab bar', async ({ page }, info) => {
   const pages = info.project.name === 'pages';
-  const target = await useAgentHome(page, pages);
+  const target = pages ? './#/' : '/';
   for (const [width, height] of [
     [390, 844],
     [1440, 1000],
   ]) {
     await page.setViewportSize({ width, height });
     await page.goto(target);
-    const composer = page.locator('.astra-composer');
-    await expect(composer).toBeVisible();
-    const box = (await composer.boundingBox())!;
+    await expect(page.getByRole('heading', { name: '今日训练' })).toBeVisible();
     const bar = (await page.locator('.tab-bar').boundingBox())!;
-    // 输入栏完整落在视口内，且底边不越过导航条顶边。
-    expect(box.y).toBeGreaterThanOrEqual(0);
-    expect(box.y + box.height).toBeLessThanOrEqual(height + 1);
-    expect(box.y + box.height).toBeLessThanOrEqual(bar.y + 1);
-    // 通知不能压在导航条上：偏移量至少等于导航条高度。
-    const offsets = await page.evaluate(() => {
+    const spacing = await page.evaluate(() => {
+      const ws = document.querySelector('.workspace')!;
       const stack = document.querySelector('.toast-stack')!;
       const barEl = document.querySelector('.tab-bar')!;
       return {
-        bottom: parseFloat(getComputedStyle(stack).bottom),
+        workspacePadding: parseFloat(getComputedStyle(ws).paddingBottom),
+        toastBottom: parseFloat(getComputedStyle(stack).bottom),
         barHeight: barEl.getBoundingClientRect().height,
       };
     });
-    expect(offsets.bottom).toBeGreaterThanOrEqual(offsets.barHeight);
+    // 内容区底部为底部导航留出空间，最后一段正文不会被盖住。
+    expect(spacing.workspacePadding).toBeGreaterThanOrEqual(spacing.barHeight);
+    // 通知不能压在导航条上：偏移量至少等于导航条高度。
+    expect(spacing.toastBottom).toBeGreaterThanOrEqual(spacing.barHeight);
+    expect(bar.y + bar.height).toBeLessThanOrEqual(height + 1);
   }
 });
 
@@ -118,4 +106,7 @@ test('detail pages keep no dead space and no tab bar', async ({ page }, info) =>
   });
   expect(padding).toBeGreaterThanOrEqual(0);
   expect(padding).toBeLessThanOrEqual(16);
+  // 星澪教练是二级页：保留轻量页头，不占底部导航。
+  await page.goto(target('/coach'));
+  await expect(page.locator('.tab-bar')).toHaveCount(0);
 });

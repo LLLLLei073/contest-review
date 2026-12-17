@@ -427,7 +427,7 @@ defineExpose({ redraw });
                   <RouterLink
                     class="text-link"
                     :to="{
-                      path: '/',
+                      path: '/coach',
                       query: {
                         skill: node.card.id,
                         ask: `我在技能树上正在推进「${node.card.title}」，请结合我的掌握进度（${

@@ -125,15 +125,17 @@ test('workbench routes remain readable and contained at desktop and mobile, keyb
     }
   }
   await page.goto(destination(pages, '/'));
-  // 常驻入口只剩底部三项：键盘可达并能跳到连战。
+  // 常驻入口只剩底部三项：键盘可达并能跳到错题本。
   const tabBar = page.getByRole('navigation', { name: '底部导航' });
-  await tabBar.getByRole('link', { name: '开练' }).focus();
-  await expect(tabBar.getByRole('link', { name: '开练' })).toBeFocused();
+  await tabBar.getByRole('link', { name: '错题' }).focus();
+  await expect(tabBar.getByRole('link', { name: '错题' })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/battle/);
+  await expect(page).toHaveURL(/problems/);
   await expect(page.locator('main h1').first()).toBeVisible();
   await page.goto(destination(pages, '/'));
-  await expect(page.locator('.growth-hero')).toBeVisible();
+  // 首页归位到今日训练：成长浮层不再占首屏。
+  await expect(page.getByRole('heading', { name: '今日训练' })).toBeVisible();
+  await expect(page.locator('.growth-hero')).toHaveCount(0);
   if (!pages) {
     await page.route('**/api/growth/history*', (r) =>
       r.fulfill({ status: 503, json: { error: '成长记录暂时不可用' } }),
