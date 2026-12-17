@@ -243,7 +243,7 @@ onBeforeUnmount(() => {
       <h1>知识点连战</h1>
       <p>一个知识点，一题接一题。AC 后自动换题，独立完成获得连战加成。</p>
     </div>
-    <RouterLink to="/" class="text-link">返回今日训练 →</RouterLink>
+    <RouterLink to="/today" class="text-link">返回今日训练 →</RouterLink>
   </div>
   <p v-if="error" role="alert" class="alert error">
     {{ error }}

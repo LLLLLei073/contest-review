@@ -132,7 +132,7 @@ const newDone = computed(() => props.day?.newProblems.filter((task) => task.comp
       }}<RouterLink to="/settings?view=sync">请先绑定并同步 Codeforces</RouterLink>；已有数据仍可离线复习。
     </div>
     <div v-else-if="!day.weeklyGoal" class="quiet-empty">
-      选择本周目标或开启<RouterLink to="/?view=plan">计划工作台</RouterLink
+      选择本周目标或开启<RouterLink to="/today?view=plan">计划工作台</RouterLink
       >后，生成今天的新知题单。
     </div>
     <div v-else-if="!day.newProblems.length" class="quiet-empty">
@@ -156,7 +156,7 @@ const newDone = computed(() => props.day?.newProblems.filter((task) => task.comp
                 :key="id"
                 :to="{ path: '/knowledge', query: { card: id } }"
                 >{{ knowledgeCards.find((k) => k.id === id)?.title }} </RouterLink
-              ><RouterLink to="/?view=plan">查看目标路径</RouterLink>
+              ><RouterLink to="/today?view=plan">查看目标路径</RouterLink>
             </p>
           </details>
         </div>

@@ -103,7 +103,7 @@ onMounted(() => load().catch((e) => (error.value = e.message)));
     <div class="learning-controls">
       <RouterLink to="/knowledge">知识与经验库</RouterLink
       ><RouterLink to="/statistics?view=diagnosis">学情诊断</RouterLink
-      ><RouterLink to="/?view=plan">计划工作台</RouterLink>
+      ><RouterLink to="/today?view=plan">计划工作台</RouterLink>
     </div>
     <section v-show="tool === 'experience'" class="learning-stack">
       <h2>沉淀个人经验</h2>
@@ -219,7 +219,7 @@ onMounted(() => load().catch((e) => (error.value = e.message)));
       >
         安排迁移检测
       </button>
-      <RouterLink v-if="!busy" to="/?view=transfers">查看迁移任务与评价</RouterLink>
+      <RouterLink v-if="!busy" to="/today?view=transfers">查看迁移任务与评价</RouterLink>
       <span v-else role="status">正在保存安排，请稍候…</span>
     </section>
   </div>

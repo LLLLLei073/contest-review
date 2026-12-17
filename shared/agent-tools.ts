@@ -153,7 +153,7 @@ export const artifactToolNames: Partial<Record<ArtifactKind, string>> = {
 export function artifactRoute(kind: ArtifactKind, payload?: unknown): string | null {
   switch (kind) {
     case 'training-day':
-      return '/';
+      return '/today';
     case 'problem-list':
       return '/problems';
     case 'problem-detail': {
@@ -172,7 +172,7 @@ export function artifactRoute(kind: ArtifactKind, payload?: unknown): string | n
     case 'knowledge-card':
       return '/knowledge';
     case 'plan':
-      return '/?view=plan';
+      return '/today?view=plan';
     default:
       return null;
   }

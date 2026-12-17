@@ -6,6 +6,7 @@ import { growthRoute } from '../../shared/growth';
 import { LearningService } from '../../shared/learning-service';
 import { PlanningService } from '../../shared/planning-service';
 import { ProgramService } from '../../shared/program-service';
+import { buildHomeCalendar } from '../../shared/home-calendar';
 import { BattleService } from '../../shared/battle-service';
 import { mapTheme } from '../../shared/battle-theme';
 import { generateBattleSummary } from '../../shared/battle-summary';
@@ -337,7 +338,12 @@ export async function browserApi<T>(path: string, body?: unknown, method = 'GET'
     else if (route === '/training/day' && method === 'GET') {
       result = store.combinedTrainingDay();
       await runtime.flush();
-    } else if (route === '/training/weekly' && method === 'GET') result = store.weeklyProgress();
+    } else if (route === '/training/calendar' && method === 'GET')
+      result = buildHomeCalendar(store, {
+        from: url.searchParams.get('from') ?? undefined,
+        to: url.searchParams.get('to') ?? undefined,
+      });
+    else if (route === '/training/weekly' && method === 'GET') result = store.weeklyProgress();
     else if (route === '/training/pace' && method === 'GET') result = { bands: store.pace() };
     else if (route === '/training/upcoming' && method === 'GET') result = { days: store.upcomingReviews() };
     else if (route === '/training/forecast' && method === 'GET') result = store.forecast();

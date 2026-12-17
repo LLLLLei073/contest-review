@@ -19,11 +19,13 @@ const router = createRouter({
     return { top: 0 };
   },
   routes: [
-    // 首页恒为今日训练；/classic 保留重定向，兼容旧链接与深链参数。
-    { path: '/', component: () => import('./pages/Dashboard.vue') },
-    { path: '/classic', redirect: (to) => ({ path: '/', query: to.query }) },
-    // 星澪 AI 教练作为二级页：保留对话、引导复盘与只读卡片，不再占首页与底部导航。
-    { path: '/coach', component: AgentHome },
+    // 首页即星澪 AI 教练对话主场：对话、日历与今日安排都在这里。
+    { path: '/', component: AgentHome },
+    // 今日训练工作台（题单、计划、迁移）：从首页今日安排条或二级入口进入。
+    { path: '/today', component: () => import('./pages/Dashboard.vue') },
+    // 旧入口兼容：/classic 去今日训练，/coach 与 /companion 并入首页对话。
+    { path: '/classic', redirect: (to) => ({ path: '/today', query: to.query }) },
+    { path: '/coach', redirect: (to) => ({ path: '/', query: to.query }) },
     { path: '/battle', component: () => import('./pages/Battle.vue') },
     { path: '/problems', component: () => import('./pages/AgentView.vue') },
     { path: '/problems/:key', component: () => import('./pages/AgentView.vue') },
@@ -35,22 +37,40 @@ const router = createRouter({
     { path: '/knowledge', component: () => import('./pages/Knowledge.vue') },
     { path: '/my', component: () => import('./pages/MySpace.vue') },
     { path: '/growth', component: () => import('./pages/Growth.vue') },
-    // 旧对话页已并入星澪教练页，保留 query 重定向让深链接继续可用。
-    { path: '/companion', redirect: (to) => ({ path: '/coach', query: to.query }) },
+    // 旧对话页已并入首页，保留 query 重定向让深链接继续可用。
+    { path: '/companion', redirect: (to) => ({ path: '/', query: to.query }) },
     { path: '/settings', component: () => import('./pages/Settings.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 });
 router.beforeEach((to) => {
-  const legacy: Record<string, { path: string; view: string }> = {
+  // 旧首页的子视图参数（计划/迁移/长期计划等）全部迁到今日训练工作台。
+  if (to.path === '/') {
+    const view = typeof to.query.view === 'string' ? to.query.view : '';
+    if (['plan', 'transfers', 'program', 'training', 'path', 'today'].includes(view)) {
+      const query: Record<string, string> = {};
+      for (const [key, value] of Object.entries(to.query))
+        if (typeof value === 'string' && key !== 'view') query[key] = value;
+      if (view === 'transfers') query.view = 'transfers';
+      else if (view !== 'today') query.view = 'plan';
+      return { path: '/today', query, replace: true };
+    }
+  }
+  const legacy: Record<string, { path: string; view?: string }> = {
     '/knowledge:diagnosis': { path: '/statistics', view: 'diagnosis' },
-    '/knowledge:training': { path: '/', view: 'plan' },
-    '/knowledge:transfers': { path: '/', view: 'transfers' },
+    '/knowledge:training': { path: '/today', view: 'plan' },
+    '/knowledge:transfers': { path: '/today', view: 'transfers' },
     '/statistics:upsolve': { path: '/contests', view: 'upsolve' },
     '/statistics:health': { path: '/settings', view: 'sync' },
   };
   const target = legacy[to.path + ':' + to.query.view];
-  if (target) return { path: target.path, query: { ...to.query, view: target.view }, replace: true };
+  if (target) {
+    const query: Record<string, string> = {};
+    for (const [key, value] of Object.entries(to.query))
+      if (typeof value === 'string' && key !== 'view') query[key] = value;
+    if (target.view) query.view = target.view;
+    return { path: target.path, query, replace: true };
+  }
 });
 createApp(App).use(router).mount('#app');
 if (import.meta.env.VITE_BROWSER && 'serviceWorker' in navigator && import.meta.env.PROD) {

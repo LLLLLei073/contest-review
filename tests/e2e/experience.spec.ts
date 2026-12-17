@@ -37,8 +37,8 @@ test('legacy destinations, explicit settings links, invalid sections and browser
   await prepare(page, pages);
   for (const [old, target] of [
     ['/knowledge?view=diagnosis&card=binary-search', '/statistics?view=diagnosis'],
-    ['/knowledge?view=training', '/?view=plan'],
-    ['/knowledge?view=transfers', '/?view=transfers'],
+    ['/knowledge?view=training', '/today?view=plan'],
+    ['/knowledge?view=transfers', '/today?view=transfers'],
     ['/statistics?view=upsolve&contest=cf%3A6000', '/contests?view=upsolve'],
     ['/statistics?view=health', '/settings?view=sync'],
   ]) {
@@ -193,7 +193,7 @@ test('fast daily training reads do not flash loading text', async ({ page }, inf
   });
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 });
-    await page.goto(url(pages, '/'));
+    await page.goto(url(pages, '/today'));
     await page.reload();
     await expect(page.locator('.training-shortcuts')).toHaveAttribute('aria-busy', 'false');
     await expect(page.locator('.daily-panel').first().locator('.daily-task')).toHaveCount(1);
@@ -217,7 +217,7 @@ test('slow daily training reads keep shortcuts visible and show delayed feedback
     await route.continue();
   });
   try {
-    await page.goto('/');
+    await page.goto('/today');
     await expect(page.locator('.training-shortcuts')).toBeVisible();
     await expect(page.getByText('正在读取训练摘要…', { exact: true })).toBeVisible();
     await expect(page.getByText('正在读取今日安排…', { exact: true })).toBeVisible();

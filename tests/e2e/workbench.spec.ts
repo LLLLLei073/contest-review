@@ -18,7 +18,7 @@ test('workspace appearance persists and command search supports keyboard, focus 
   await expect(page.getByRole('heading', { name: '赛后补题清单' })).toBeVisible();
   await page.getByRole('button', { name: '比赛报告', exact: true }).click();
   await expect(page.getByRole('heading', { name: '赛后补题清单' })).toBeHidden();
-  await page.goto(pages ? './#/' : '/');
+  await page.goto(pages ? './#/today' : '/today');
   await page.getByRole('button', { name: '计划', exact: true }).click();
   await expect(page.locator('.planning-workspace')).toBeVisible();
   await page.getByRole('button', { name: '今日题单', exact: true }).click();

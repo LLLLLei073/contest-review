@@ -132,8 +132,8 @@ test('workbench routes remain readable and contained at desktop and mobile, keyb
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/problems/);
   await expect(page.locator('main h1').first()).toBeVisible();
-  await page.goto(destination(pages, '/'));
-  // 首页归位到今日训练：成长浮层不再占首屏。
+  await page.goto(destination(pages, '/today'));
+  // 今日训练在 /today：成长浮层不再占首屏。
   await expect(page.getByRole('heading', { name: '今日训练' })).toBeVisible();
   await expect(page.locator('.growth-hero')).toHaveCount(0);
   if (!pages) {

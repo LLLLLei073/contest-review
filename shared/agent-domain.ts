@@ -19,7 +19,16 @@ export const agentContextSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 export type AgentContext = z.infer<typeof agentContextSchema>;
-export const changeActions = ['review', 'card', 'delete', 'weekly', 'transfer', 'agent'] as const;
+export const changeActions = [
+  'review',
+  'card',
+  'delete',
+  'weekly',
+  'transfer',
+  'agent',
+  'plan',
+  'program',
+] as const;
 export const agentRecordSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('session'),

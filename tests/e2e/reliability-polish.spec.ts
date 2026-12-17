@@ -66,14 +66,14 @@ test('backup comparison, shared platform health and read-only continuation survi
   // 但紧随的深链跳转若读到旧数据就拿不到会话与引导流程。
   await expect(page.getByText(/恢复成功|备份恢复完成/).first()).toBeVisible();
   await expect(page.locator('.profile-chip')).toContainText('polish_test');
-  await page.goto(target('/'));
+  await page.goto(target('/today'));
   await expect(page.getByRole('button', { name: '继续上次训练' })).toBeVisible();
   await page.getByRole('button', { name: '继续上次训练' }).click();
   await expect(page).toHaveURL(/workflowId=/);
   await expect(page.locator('.guided-stages')).toContainText('确认情境');
   await page.reload();
   await expect(page.locator('.guided-stages')).toContainText('确认情境');
-  await page.goto(target('/'));
+  await page.goto(target('/today'));
   await page.getByText(/其他未完成训练/).click();
   await page.getByRole('button', { name: /已暂停/ }).click();
   await expect(page).toHaveURL(/battle.*continue=1/);

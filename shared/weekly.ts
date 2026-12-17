@@ -4,6 +4,7 @@ import {
   categoryNames,
   chooseNewProblems,
   type Catalog,
+  type CategoryName,
   type DifficultyBand,
   type MasteryArea,
 } from './training.js';
@@ -23,6 +24,89 @@ export function weekStart(date: Date): string {
   const day = new Date(date.getTime() + 8 * 3600000);
   day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
   return day.toISOString().slice(0, 10);
+}
+
+/**
+ * 领域别名：用户在对话里常说「图论」「DP」「贪心」，
+ * 统一归一到八个训练领域，避免模型因为措辞不同而生成失败。
+ */
+const categoryAliases: Record<string, CategoryName> = {
+  图论: '图与树',
+  图: '图与树',
+  树: '图与树',
+  树论: '图与树',
+  图与树: '图与树',
+  graphs: '图与树',
+  trees: '图与树',
+  dp: '动态规划',
+  动规: '动态规划',
+  动态规划: '动态规划',
+  'dynamic programming': '动态规划',
+  贪心: '贪心与构造',
+  构造: '贪心与构造',
+  贪心与构造: '贪心与构造',
+  greedy: '贪心与构造',
+  数学: '数学',
+  数论: '数学',
+  组合数学: '数学',
+  math: '数学',
+  数据结构: '数据结构',
+  字符串: '字符串',
+  搜索: '搜索与技巧',
+  搜索与技巧: '搜索与技巧',
+  模拟: '实现与模拟',
+  实现: '实现与模拟',
+  实现与模拟: '实现与模拟',
+};
+
+export function normalizeCategoryName(value: string): CategoryName | null {
+  const text = value.trim();
+  if (!text) return null;
+  if ((categoryNames as readonly string[]).includes(text)) return text as CategoryName;
+  return categoryAliases[text] ?? categoryAliases[text.toLowerCase()] ?? null;
+}
+
+/**
+ * 把对话里的周目标输入归一成合法 WeeklyGoal：
+ * 支持别名、单字符串、缺省 mode（单领域→focus，多领域→balanced）。
+ */
+export function normalizeWeeklyGoalInput(input: unknown, now = new Date()): WeeklyGoal {
+  if (!input || typeof input !== 'object' || Array.isArray(input))
+    throw new Error('周目标需要是一个对象，例如 {"mode":"focus","categories":["图论"]}');
+  const raw = input as Record<string, unknown>;
+  const list = Array.isArray(raw.categories)
+    ? raw.categories
+    : typeof raw.categories === 'string'
+      ? [raw.categories]
+      : typeof raw.category === 'string'
+        ? [raw.category]
+        : [];
+  if (!list.length)
+    throw new Error(`请至少选择一个训练领域：${categoryNames.join('、')}`);
+  const seen = new Set<CategoryName>();
+  for (const item of list) {
+    if (typeof item !== 'string' || !item.trim())
+      throw new Error(`训练领域需要是文字：${categoryNames.join('、')}`);
+    const name = normalizeCategoryName(item);
+    if (!name)
+      throw new Error(`未识别的训练领域「${item}」；可选：${categoryNames.join('、')}`);
+    seen.add(name);
+  }
+  const categories = [...seen];
+  const requestedMode = raw.mode;
+  if (requestedMode !== undefined && requestedMode !== 'focus' && requestedMode !== 'balanced')
+    throw new Error('周目标模式只能是 focus（专注）或 balanced（均衡）');
+  const mode = requestedMode ?? (categories.length === 1 ? 'focus' : 'balanced');
+  if (mode === 'focus' && categories.length !== 1)
+    throw new Error('专注模式只能选择一个领域；多个领域请使用均衡模式（mode: balanced）');
+  if (mode === 'balanced' && categories.length < 2)
+    throw new Error('均衡模式至少选择两个领域；只练一个领域请使用专注模式（mode: focus）');
+  return weeklyGoalSchema.parse({
+    week: weekStart(now),
+    mode,
+    categories,
+    updatedAt: now.toISOString(),
+  });
 }
 
 function hash(value: string): number {

@@ -108,7 +108,7 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <RouterLink class="astra-context-link" :to="{ path: '/coach', query: { month, source: props.source } }"
+  <RouterLink class="astra-context-link" :to="{ path: '/', query: { month, source: props.source } }"
     >与星澪解读本月报告</RouterLink
   >
   <section class="panel monthly-report" aria-label="月度算法报告" :aria-busy="loading">

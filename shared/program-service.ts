@@ -10,6 +10,7 @@ import {
   type Catalog,
   type CategoryName,
 } from './training.js';
+import { normalizeCategoryName } from './weekly.js';
 import { estimateMinutes } from './plan-optimizer.js';
 import { calibrateBand, contestPerformance } from './contest-performance.js';
 import { buildDay, buildProgram, estimateForRating, phaseCount } from './program-planner.js';
@@ -25,9 +26,14 @@ import {
 } from './program-domain.js';
 
 const generateInputSchema = z.object({
-  duration: z.union([z.literal(7), z.literal(14)]),
+  duration: z
+    .preprocess(
+      (value) => (typeof value === 'string' && value.trim() ? Number(value) : value),
+      z.union([z.literal(7), z.literal(14)]),
+    )
+    .default(7),
   style: z.enum(['balanced', 'sprint', 'steady']).default('balanced'),
-  dailyCount: z.number().int().min(6).max(10).default(8),
+  dailyCount: z.coerce.number().int().min(6).max(10).default(8),
   focus: z.array(z.enum(categoryNames)).min(1).max(2).optional(),
   /** 一键续期：接续某期已完成计划的结论（报告 nextRound）。 */
   carryOver: z
@@ -185,8 +191,37 @@ export class ProgramService {
       .map((a) => a.name);
     return { rows, submissions, attempts, mastery, weak, band, suggestedFocus: suggested };
   }
-  generate(input: unknown): ProgramState {
-    const { duration, style, dailyCount, focus, carryOver, includeAtcoder } = generateInputSchema.parse(input);
+  /** 把对话里的领域别名归一成训练领域，并给出中文报错。 */
+  private normalizeInput(input: unknown): Record<string, unknown> {
+    if (!input || typeof input !== 'object' || Array.isArray(input))
+      throw new Error('训练计划参数需要是一个对象，例如 {"duration":7,"focus":["图论"]}');
+    const raw = { ...(input as Record<string, unknown>) };
+    if (raw.focus !== undefined) {
+      const list = Array.isArray(raw.focus)
+        ? raw.focus
+        : typeof raw.focus === 'string'
+          ? [raw.focus]
+          : null;
+      if (!list) throw new Error('focus 需要是训练领域列表');
+      const names: CategoryName[] = [];
+      for (const item of list) {
+        if (typeof item !== 'string' || !item.trim())
+          throw new Error(`训练领域需要是文字：${categoryNames.join('、')}`);
+        const name = normalizeCategoryName(item);
+        if (!name)
+          throw new Error(`未识别的训练领域「${item}」；可选：${categoryNames.join('、')}`);
+        if (!names.includes(name)) names.push(name);
+      }
+      if (names.length > 2) throw new Error('长期计划主攻方向最多选择两个领域');
+      if (names.length) raw.focus = names;
+      else delete raw.focus;
+    }
+    return raw;
+  }
+  private buildRecord(input: unknown): { record: TrainingProgram; warnings: string[] } {
+    const { duration, style, dailyCount, focus, carryOver, includeAtcoder } = generateInputSchema.parse(
+      this.normalizeInput(input),
+    );
     const cf = this.store.active();
     const catalog = cf ? this.store.get<Catalog>('catalog_cache', cf, 'current') : undefined;
     if (!catalog?.problems.length)
@@ -286,6 +321,10 @@ export class ProgramService {
       style: effectiveStyle,
       seed,
     });
+    return { record, warnings };
+  }
+  generate(input: unknown): ProgramState {
+    const { record, warnings } = this.buildRecord(input);
     // 一个账号同时只保留一份草稿：草稿一律以自身 id 为 key 存储（历史 'draft'
     // 字面量 key 是旧版残留——abandon 按 id 写副本后原行残留，导致预览永不消失）。
     for (const old of this.records().filter((p) => p.status === 'draft'))
@@ -295,6 +334,86 @@ export class ProgramService {
     const result = this.state();
     result.generationWarnings = warnings;
     return result;
+  }
+  /**
+   * 纯预览：生成一份计划参数与完整排题，但不写草稿也不改任何记录。
+   * 用于智能体 propose_change(program)：用户确认后再由 activateProgram 落库。
+   */
+  previewGeneration(input: unknown): {
+    before: null;
+    after: {
+      duration: 7 | 14;
+      dailyCount: number;
+      focus: CategoryName[];
+      style: string;
+      basis: string;
+      startDate: string;
+      endDate: string;
+      totalProblems: number;
+      days: {
+        index: number;
+        date: string;
+        phase: string;
+        phaseLabel: string;
+        theme: string;
+        problemCount: number;
+        estimateMinutes: number;
+      }[];
+      warnings: string[];
+    };
+    program: TrainingProgram;
+    warnings: string[];
+    summary: string;
+  } {
+    const { record, warnings } = this.buildRecord(input);
+    const styleLabel =
+      record.style === 'sprint' ? '纯冲刺' : record.style === 'steady' ? '稳态节奏' : '均衡进阶';
+    const totalProblems = new Set(record.days.flatMap((d) => d.problems.map((p) => p.key))).size;
+    const after = {
+      duration: record.duration,
+      dailyCount: record.dailyCount,
+      focus: [...record.focus],
+      style: record.style ?? 'balanced',
+      basis: record.basis,
+      startDate: record.days[0]?.date ?? '',
+      endDate: record.days.at(-1)?.date ?? '',
+      totalProblems,
+      days: record.days.map((d, i) => ({
+        index: i + 1,
+        date: d.date,
+        phase: d.phase,
+        phaseLabel: phaseLabels[d.phase],
+        theme: d.theme,
+        problemCount: d.problems.length,
+        estimateMinutes: d.estimateMinutes,
+      })),
+      warnings,
+    };
+    const summary = `生成 ${record.duration} 天训练计划（主攻 ${record.focus.join('、')}，每日约 ${record.dailyCount} 题，${styleLabel}）`;
+    return { before: null, after, program: record, warnings, summary };
+  }
+  /**
+   * 启用预生成好的计划（用户确认后调用）：只在这里落库为 active，
+   * 清理已有草稿，并写入采纳时的掌握度基线。
+   */
+  activateProgram(input: unknown): ProgramState {
+    const raw =
+      input && typeof input === 'object' && 'program' in input
+        ? (input as { program: unknown }).program
+        : input;
+    const program = trainingProgramSchema.parse(raw);
+    if (this.active()) throw new Error('已有进行中的长期计划，请先放弃当前计划再启用新计划');
+    const confirmed = trainingProgramSchema.parse({
+      ...program,
+      status: 'active',
+      confirmedAt: this.now().toISOString(),
+      baselineMastery: this.analysis().mastery.map(({ name, score, samples }) => ({ name, score, samples })),
+    });
+    for (const old of this.records().filter((p) => p.status === 'draft'))
+      this.store.externalDelete(this.scope(), old.id);
+    this.store.externalDelete(this.scope(), 'draft');
+    this.store.externalPut(this.scope(), confirmed.id, confirmed);
+    return this.state();
   }
   confirm(input: unknown): ProgramState {
     const { id } = idInputSchema.parse(input);
@@ -584,6 +703,8 @@ export class ProgramService {
   route(action: string, method: string, input?: unknown) {
     if (action === 'state' && method === 'GET') return this.state();
     if (action === 'generate' && method === 'POST') return this.generate(input);
+    if (action === 'preview' && method === 'POST') return this.previewGeneration(input);
+    if (action === 'activate' && method === 'POST') return this.activateProgram(input);
     if (action === 'confirm' && method === 'POST') return this.confirm(input);
     if (action === 'abandon' && method === 'POST') return this.abandon(input);
     if (action === 'swap' && method === 'POST') return this.swap(input);

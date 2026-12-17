@@ -563,7 +563,7 @@ watch(owner, () => {
     <div>
       
       <h1>知识中心</h1>
-      <RouterLink class="astra-context-link" to="/coach">与星澪讨论知识</RouterLink>
+      <RouterLink class="astra-context-link" to="/">与星澪讨论知识</RouterLink>
       <p class="subtle">从算法原理出发，连接自己的复盘，再用练习验证。</p>
     </div>
   </div>
@@ -862,7 +862,7 @@ watch(owner, () => {
             v-if="t.knowledgeIds.length"
             class="small-button"
             :to="{
-              path: '/coach',
+              path: '/',
               query: {
                 skill: t.knowledgeIds[0],
                 ask: '请结合我的模板「' + t.title + '」讲解它的适用条件、易错点和进阶变体。',
@@ -905,7 +905,7 @@ watch(owner, () => {
             v-if="selectedTemplate.knowledgeIds.length"
             class="small-button"
             :to="{
-              path: '/coach',
+              path: '/',
               query: {
                 skill: selectedTemplate.knowledgeIds[0],
                 ask:

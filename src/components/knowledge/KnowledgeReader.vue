@@ -195,7 +195,7 @@ const cardLink = (id: string) => ({
         <RouterLink
           class="small-button"
           :to="{
-            path: '/coach',
+            path: '/',
             query: { ask: '请结合我的复盘，解释' + selected.title + '的适用条件和常见错误。' },
           }"
         >
@@ -270,7 +270,7 @@ const cardLink = (id: string) => ({
         <RouterLink :to="{ path: '/knowledge', query: { view: 'tree' } }" class="small-button"
           >在技能树中查看关联</RouterLink
         >
-        <RouterLink to="/?view=plan" class="small-button">查看学习路径 →</RouterLink>
+        <RouterLink to="/today?view=plan" class="small-button">查看学习路径 →</RouterLink>
         <span class="small subtle">阅读与问答不计为独立完成证据</span>
       </footer>
     </article>

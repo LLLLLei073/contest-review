@@ -57,7 +57,7 @@ const growthLine = computed(() => (growth.value ? `Lv.${growth.value.level} · $
 
   <nav class="my-more" aria-label="更多入口">
     <span class="small subtle">更多入口</span>
-    <RouterLink to="/coach">星澪教练</RouterLink>
+    <RouterLink to="/">星澪教练</RouterLink>
     <RouterLink to="/statistics">训练统计</RouterLink>
     <RouterLink to="/insights">数据中心</RouterLink>
     <RouterLink to="/knowledge">知识中心</RouterLink>

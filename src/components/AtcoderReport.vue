@@ -95,7 +95,7 @@ watch(
 <template>
   <RouterLink
     class="astra-context-link"
-    :to="{ path: '/coach', query: { source: 'atcoder', contestId: props.contestId } }"
+    :to="{ path: '/', query: { source: 'atcoder', contestId: props.contestId } }"
     >与星澪复盘这场比赛</RouterLink
   >
   <section class="auto-report" aria-label="AtCoder 比赛报告">

@@ -83,7 +83,7 @@ const downloadCard = () =>
 <template>
   <RouterLink
     class="astra-context-link"
-    :to="{ path: '/coach', query: { source: 'cf', contestId: String(props.contestId) } }"
+    :to="{ path: '/', query: { source: 'cf', contestId: String(props.contestId) } }"
     >与星澪复盘这场比赛</RouterLink
   >
   <section class="auto-report" aria-label="自动比赛报告">

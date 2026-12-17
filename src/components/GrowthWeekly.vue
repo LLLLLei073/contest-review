@@ -62,7 +62,7 @@ import { growth } from '../growth';
           </p>
           <RouterLink
             v-if="!task.complete"
-            :to="task.id === 'reflection' ? '/problems?status=pending' : '/?view=today'"
+            :to="task.id === 'reflection' ? '/problems?status=pending' : '/today'"
             >{{ task.id === 'reflection' ? '继续整理复盘 →' : '选择训练题目 →' }}</RouterLink
           >
           <p class="weekly-task-status">
@@ -99,11 +99,11 @@ import { growth } from '../growth';
         领域。
       </p>
       <div class="weekly-growth-links">
-        <RouterLink to="/">查看今日训练 →</RouterLink><RouterLink to="/problems">查看错题与复盘 →</RouterLink>
+        <RouterLink to="/today">查看今日训练 →</RouterLink><RouterLink to="/problems">查看错题与复盘 →</RouterLink>
       </div>
     </template>
     <div v-else class="quiet-empty">
-      选择本周算法目标后开启三项研习任务。<RouterLink to="/">前往今日训练选择目标 →</RouterLink>
+      选择本周算法目标后开启三项研习任务。<RouterLink to="/today">前往今日训练选择目标 →</RouterLink>
     </div>
   </section>
 </template>

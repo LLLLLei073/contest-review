@@ -71,7 +71,7 @@ test('page content and toasts stay clear of the tab bar', async ({ page }, info)
   ]) {
     await page.setViewportSize({ width, height });
     await page.goto(target);
-    await expect(page.getByRole('heading', { name: '今日训练' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
     const bar = (await page.locator('.tab-bar').boundingBox())!;
     const spacing = await page.evaluate(() => {
       const ws = document.querySelector('.workspace')!;
@@ -106,7 +106,7 @@ test('detail pages keep no dead space and no tab bar', async ({ page }, info) =>
   });
   expect(padding).toBeGreaterThanOrEqual(0);
   expect(padding).toBeLessThanOrEqual(16);
-  // 星澪教练是二级页：保留轻量页头，不占底部导航。
-  await page.goto(target('/coach'));
+  // 今日训练是二级工作台：保留轻量页头，不占底部导航。
+  await page.goto(target('/today'));
   await expect(page.locator('.tab-bar')).toHaveCount(0);
 });

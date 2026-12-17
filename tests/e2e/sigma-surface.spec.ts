@@ -2,15 +2,15 @@ import { test, expect } from '@playwright/test';
 
 /**
  * Sigma 形态的反向验收：界面必须「变轻」，而不是靠新增控件堆出来。
- * M1 起首页归位到今日训练：底部三项对应主循环 今日 / 错题 / 我的，
- * 星澪教练迁到 /coach 二级页，不再占首页与底部导航。
+ * M2 起首页是星澪对话与日历，今日训练工作台在 /today：
+ * 底部三项仍对应主循环 今日 / 错题 / 我的，星澪不额外占二级页。
  */
 
 const ROUTES = [
   '/',
+  '/today',
   '/problems',
   '/my',
-  '/coach',
   '/contests',
   '/insights',
   '/knowledge',
@@ -50,24 +50,33 @@ test('no sidebar, no aside and only three persistent entries', async ({ page }, 
   }
   await page.goto(target('/contests'));
   await expect(page.locator('.tab-bar a')).toHaveCount(0);
-  await page.goto(target('/coach'));
+  await page.goto(target('/today'));
   await expect(page.locator('.tab-bar a')).toHaveCount(0);
 });
 
-test('home first screen is today training with 今日 / 错题 / 我的 tabs and no chat composer', async ({
+test('home is the agent console with calendar and 今日 / 错题 / 我的 tabs; today training is one link away', async ({
   page,
 }, info) => {
   const pages = info.project.name === 'pages';
   const target = (path: string) => (pages ? './#' + path : path);
   await page.goto(target('/'));
-  await expect(page.getByRole('heading', { name: '今日训练' })).toBeVisible();
-  await expect(page.locator('.astra-composer')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
+  await expect(page.getByTestId('home-calendar-trigger')).toBeVisible();
+  await expect(page.locator('.home-today-bar')).toBeVisible();
   await expect(page.locator('.growth-hero')).toHaveCount(0);
   await expect(page.locator('.tab-bar a')).toHaveCount(3);
   await expect(page.locator('.tab-bar a')).toHaveText(['今日', '错题', '我的']);
+
+  // 今日训练工作台由首页进入：保留「比赛复盘 →」主 CTA，不占底部导航。
+  await page.goto(target('/today'));
+  await expect(page.getByRole('heading', { name: '今日训练' })).toBeVisible();
+  await expect(page.locator('.astra-composer')).toHaveCount(0);
+  await expect(page.locator('.growth-hero')).toHaveCount(0);
+  await expect(page.locator('.tab-bar a')).toHaveCount(0);
   await expect(page.locator('.page-head .button.primary')).toHaveText('比赛复盘 →');
 
   // 移动端不依赖物理键盘：底部 Tab 1 次点击进错题；从「我的」2 次点击内进比赛复盘 / 设置 / 备份。
+  await page.goto(target('/'));
   await page.setViewportSize({ width: 390, height: 844 });
   const tabBar = page.locator('.tab-bar');
   await tabBar.getByRole('link', { name: '错题' }).click();

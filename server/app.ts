@@ -9,6 +9,7 @@ import { growthRoute } from '../shared/growth.js';
 import { LearningService } from '../shared/learning-service.js';
 import { PlanningService } from '../shared/planning-service.js';
 import { ProgramService } from '../shared/program-service.js';
+import { buildHomeCalendar } from '../shared/home-calendar.js';
 import { BattleService } from '../shared/battle-service.js';
 import { mapTheme } from '../shared/battle-theme.js';
 import { generateBattleSummary } from '../shared/battle-summary.js';
@@ -480,6 +481,9 @@ export async function buildApp(
   });
   app.get('/api/sync', async () => store.latestJob(store.active()));
   app.get('/api/training/day', async () => store.combinedTrainingDay());
+  app.get<{ Querystring: { from?: string; to?: string } }>('/api/training/calendar', async (req) =>
+    buildHomeCalendar(store, { from: req.query.from, to: req.query.to }),
+  );
   const battle = () =>
     new BattleService(store, undefined, {
       themeMapper: (theme) => mapTheme(store, aiReviewer, theme),

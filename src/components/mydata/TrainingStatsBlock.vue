@@ -138,7 +138,7 @@ onBeforeUnmount(() => {
             {{ weekly.goal.mode === 'focus' ? '专注' : '均衡' }}：{{ weekly.goal.categories.join('、') }} ·
             已安排 {{ weekly.assigned }} 道相关新题，今日 AC {{ weekly.completed }} 道。
           </p>
-          <p v-else>本周尚未选择目标。<RouterLink to="/">前往今日题单选择</RouterLink></p>
+          <p v-else>本周尚未选择目标。<RouterLink to="/today">前往今日题单选择</RouterLink></p>
           <div v-if="weekly.goal" class="tag-line">
             <span v-for="category in weekly.goal.categories" :key="category"
               >{{ category }} {{ weekly.coverage[category] ?? 0 }} 题</span

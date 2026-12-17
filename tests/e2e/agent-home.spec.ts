@@ -1,6 +1,8 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { acceptConfirm } from './helpers/confirm';
 import { Store } from '../../server/store';
+import { localDay } from '../../shared/core-store';
+import { emptyReview } from '../../shared/domain';
 import { mockCodeforces } from '../browser-fixture';
 
 function fixture() {
@@ -23,19 +25,82 @@ function fixture() {
   return b;
 }
 
-/** 星澪教练页地址：M1 起从 `/` 迁到 `/coach`。 */
-const coach = (pages: boolean) => (pages ? './#/coach' : '/coach');
+/** 星澪对话首页：M2 起回到 `/`，旧 `/coach` 保留重定向。 */
+const home = (pages: boolean) => (pages ? './#/' : '/');
 
-async function restoreBackup(page: import('@playwright/test').Page, pages: boolean) {
+/**
+ * 动态日期夹具（与真实时钟对齐）：今天题单含 3 道复习（2 到期 + 1 待复盘）、
+ * 明天到期复习、本周数学目标、50 题公开题库。`ai` 为 true 时带 AI 配置。
+ */
+function trainingFixture(ai: boolean) {
+  const now = new Date();
+  const noon = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+  const old = localDay(new Date(noon.getTime() - 7 * 86400000));
+  const tomorrowDate = new Date(noon.getTime() + 86400000);
+  const s = new Store(':memory:');
+  s.activate('kaze');
+  s.saveWeeklyGoal({ mode: 'focus', categories: ['数学'] }, noon);
+  const submissions = ['A', 'B', 'C', 'D'].map((index, i) => ({
+    id: 7000 + i,
+    contestId: 2500,
+    creationTimeSeconds: Math.floor(new Date(`${old}T10:00:00+08:00`).getTime() / 1000) + i,
+    problem: { contestId: 2500, index, name: `Task 2500${index}`, rating: 1200, tags: ['math'] },
+    verdict: 'WRONG_ANSWER',
+    programmingLanguage: 'GNU C++20',
+    author: { participantType: 'PRACTICE' },
+  }));
+  s.ingest('kaze', submissions);
+  s.saveReview('kaze', '2500:A', {
+    ...emptyReview(),
+    status: 'reviewing',
+    nextReview: new Date(noon.getTime() - 3 * 86400000).toISOString(),
+  });
+  s.saveReview('kaze', '2500:B', {
+    ...emptyReview(),
+    status: 'reviewing',
+    nextReview: new Date(tomorrowDate.getTime()).toISOString(),
+  });
+  s.saveReview('kaze', '2500:C', {
+    ...emptyReview(),
+    status: 'reviewing',
+    nextReview: noon.toISOString(),
+  });
+  s.enrich(
+    'kaze',
+    [],
+    [],
+    Array.from({ length: 50 }, (_, i) => ({
+      contestId: 2100 + i,
+      index: 'A',
+      name: `Catalog ${i}`,
+      rating: 1000 + (i % 5) * 100,
+      tags: [i % 4 === 3 ? 'dp' : 'math'],
+    })),
+  );
+  s.combinedTrainingDay(noon);
+  if (ai)
+    s.externalPut('ai', 'config', {
+      baseUrl: 'https://astra.fixture/v1',
+      apiKey: 'fixture',
+      model: 'fixture',
+    });
+  const backup = s.backup();
+  s.close();
+  return backup;
+}
+
+async function restoreBackup(page: Page, pages: boolean, backup: unknown = fixture(), handle = 'astra_home') {
   await page.goto(pages ? './#/settings?view=backup' : '/settings?view=backup');
   await page.getByLabel('选择备份文件').setInputFiles({
     name: 'agent-home.json',
     mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(fixture())),
+    buffer: Buffer.from(JSON.stringify(backup)),
   });
   await page.getByRole('button', { name: '恢复此备份' }).click();
   await acceptConfirm(page);
-  await expect(page.locator('.profile-chip')).toContainText('astra_home');
+  // 同一账号连续恢复时 profile-chip 原本就匹配：必须等恢复完成提示，避免带着上一轮数据离开。
+  await expect(page.getByText('备份恢复完成')).toBeVisible();
+  await expect(page.locator('.profile-chip')).toContainText(handle);
 }
 
 /** Pages 版由浏览器直连模型接口，需要拦截并回放固定回答。 */
@@ -53,10 +118,29 @@ async function mockModel(page: import('@playwright/test').Page) {
     const interleaved = request.messages.some((m: { content?: string }) => m.content?.includes('交错'));
     // 「卡片」：调一个会产出卡片的只读工具（错题检索）。
     const card = request.messages.some((m: { content?: string }) => m.content?.includes('卡片'));
+    // 计划类写操作：模型只能通过 propose_change 生成待确认方案。
+    const userText = request.messages
+      .filter((m: { role?: string }) => m.role === 'user')
+      .map((m: { content?: string }) => String(m.content ?? ''))
+      .join('\n');
+    const planChange = userText.includes('调题单');
+    const weeklyChange = userText.includes('换图论');
+    const programChange = userText.includes('七天计划');
+    const proposeArgs = planChange
+      ? { action: 'plan', input: { date: 'today', removeKeys: ['2500:D'] } }
+      : programChange
+        ? { action: 'program', input: { duration: 7, focus: ['数学'], dailyCount: 6 } }
+        : weeklyChange
+          ? { action: 'weekly', input: { categories: ['图论'] } }
+          : { action: 'review', input: { problemKey: '9800:A', patch: { rootCause: '星澪帮助确认边界' } } };
+    const change = planChange || weeklyChange || programChange;
     const tool = {
       id: 'snapshot',
       type: 'function',
-      function: { name: card ? 'problem_query' : 'learning_snapshot', arguments: '{}' },
+      function: {
+        name: card ? 'problem_query' : change ? 'propose_change' : 'learning_snapshot',
+        arguments: card ? '{}' : change ? JSON.stringify(proposeArgs) : '{}',
+      },
     };
     if (request.stream) {
       const chunks = final
@@ -198,14 +282,14 @@ test('coach page shows real cards without waiting for the model and keeps the co
   }
   await restoreBackup(page, pages);
 
-  await page.goto(coach(pages));
+  await page.goto(home(pages));
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
   // 首屏概况来自真实数据（直调工具），但对话里只留一行工具轨迹，不铺开卡片。
   const briefing = page.locator('.agent-trace').filter({ hasText: '今日概况' }).first();
   await expect(briefing).toBeVisible();
   const dataHref = await briefing.getByRole('link', { name: '查看数据' }).getAttribute('href');
   expect(dataHref).not.toMatch(/classic/);
-  expect(dataHref).toMatch(pages ? /#\/$/ : /^\/$/);
+  expect(dataHref).toMatch(pages ? /#\/today$/ : /^\/today$/);
   await expect(page.locator('.astra-dialog .agent-card')).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('agent-home-desktop.png'), fullPage: true });
   // 示例话术是纯文字，点按只填充输入框，不直接触发工具。
@@ -221,24 +305,173 @@ test('coach page shows real cards without waiting for the model and keeps the co
   expect(errors).toEqual([]);
 });
 
-test('home always opens today training, classic redirects and companion keeps its query on /coach', async ({
+test('home is the agent console with calendar, classic goes to today training and legacy chat links keep their query', async ({
   page,
 }, info) => {
   const pages = info.project.name === 'pages';
   if (pages) await mockCodeforces(page);
   await restoreBackup(page, pages);
-  await page.goto(pages ? './#/' : '/');
-  await expect(page.getByRole('heading', { name: '今日训练' })).toBeVisible();
-  await expect(page.locator('.astra-composer')).toHaveCount(0);
-  await expect(page.locator('.tab-bar a')).toHaveText(['今日', '错题', '我的']);
-  await expect(page.locator('.growth-hero')).toHaveCount(0);
-  await page.goto(pages ? './#/classic?view=plan' : '/classic?view=plan');
-  await expect(page).toHaveURL(pages ? /#\/\?view=plan/ : /\/\?view=plan/);
-  await expect(page.getByRole('heading', { name: '今日训练' })).toBeVisible();
-  await page.goto(pages ? './#/companion?problemKey=9800%3AA' : '/companion?problemKey=9800%3AA');
-  await expect(page).toHaveURL(pages ? /#\/coach\?problemKey=/ : /\/coach\?problemKey=/);
+  await page.goto(home(pages));
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
   await expect(page.locator('.astra-composer')).toHaveCount(1);
+  await expect(page.getByTestId('home-calendar-trigger')).toBeVisible();
+  await expect(page.locator('.home-today-bar')).toBeVisible();
+  await expect(page.locator('.tab-bar a')).toHaveText(['今日', '错题', '我的']);
+  await expect(page.locator('.growth-hero')).toHaveCount(0);
+
+  // 旧首页整体迁到 /today：/classic 与旧子视图参数都落到今日训练工作台。
+  await page.goto(pages ? './#/classic?view=plan' : '/classic?view=plan');
+  await expect(page).toHaveURL(/\/today\?view=plan/);
+  await expect(page.getByRole('heading', { name: '今日训练' })).toBeVisible();
+  await page.goto(pages ? './#/?view=plan' : '/?view=plan');
+  await expect(page).toHaveURL(/\/today\?view=plan/);
+  await expect(page.getByRole('heading', { name: '今日训练' })).toBeVisible();
+
+  // 旧对话深链保留 query 并汇入首页。
+  for (const legacy of ['/companion', '/coach']) {
+    await page.goto(pages ? `./#${legacy}?problemKey=9800%3AA` : `${legacy}?problemKey=9800%3AA`);
+    await expect(page).toHaveURL(/\/\?problemKey=9800/);
+    await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
+    await expect(page.locator('.astra-composer')).toHaveCount(1);
+  }
+});
+
+test('unconfigured AI degrades on home while the calendar, today plan and entries still work', async ({
+  page,
+}, info) => {
+  const pages = info.project.name === 'pages';
+  if (pages) await mockCodeforces(page);
+  await restoreBackup(page, pages, trainingFixture(false), 'kaze');
+  await page.goto(home(pages));
+  await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
+  const degrade = page.locator('.home-degrade');
+  await expect(degrade).toContainText('还没有配置 AI 接口');
+  await expect(degrade.getByRole('link', { name: '配置 AI 接口' })).toHaveAttribute(
+    'href',
+    /\/settings\?view=ai/,
+  );
+  await expect(degrade.getByRole('link', { name: '去今日训练' })).toHaveAttribute('href', /\/today$/);
+  // 未配置 AI 时不出现输入框与示例话术，但快捷入口与今日安排仍在。
+  await expect(page.locator('.astra-composer')).toHaveCount(0);
+  await expect(page.locator('.home-suggestions')).toHaveCount(0);
+  await expect(page.locator('.home-shortcuts').getByRole('link', { name: '今日训练' })).toBeVisible();
+  const bar = page.locator('.home-today-bar');
+  await expect(bar).toContainText(/复习\s*3/);
+  await expect(bar).toContainText(/到期\s*2/);
+  await expect(bar).toContainText('今日训练 →');
+
+  // 日历不依赖 AI：打开即可看到今天题单、到期复习与本周目标。
+  const trigger = page.getByTestId('home-calendar-trigger');
+  await expect(trigger).toHaveAttribute('aria-label', /日历与活动/);
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: '日历与活动' });
+  await expect(dialog).toBeVisible();
+  const now = new Date();
+  await expect(dialog.locator('.hc-month-nav h2')).toHaveText(`${now.getFullYear()} 年 ${now.getMonth() + 1} 月`);
+  const day = dialog.locator('.hc-day');
+  await expect(day).toContainText('当日题单');
+  await expect(day).toContainText('Task 2500D');
+  await expect(day).toContainText('待复盘');
+  await expect(day).toContainText('到期复习');
+  await expect(day).toContainText('逾期');
+  const weekly = dialog.locator('.hc-card').filter({ hasText: '本周目标' });
+  await expect(weekly).toContainText('专注 · 数学');
+  await expect(dialog.locator('.hc-card').filter({ hasText: '长期训练计划' })).toContainText(
+    '尚未开启长期训练计划',
+  );
+
+  // 无安排的日期给出空态与入口。
+  await dialog.locator('.hc-cell[aria-label*="无安排"]').first().click();
+  await expect(dialog.locator('.hc-empty')).toContainText('这一天没有排定训练或活动');
+  await expect(dialog.locator('.hc-empty').getByRole('link', { name: '去今日训练 →' })).toHaveAttribute(
+    'href',
+    /\/today$/,
+  );
+
+  // 切月与回到今天。
+  await dialog.getByRole('button', { name: '下个月' }).click();
+  const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  await expect(dialog.locator('.hc-month-nav h2')).toHaveText(
+    `${nextMonth.getFullYear()} 年 ${nextMonth.getMonth() + 1} 月`,
+  );
+  await dialog.getByRole('button', { name: '回到今天' }).click();
+  await expect(dialog.locator('.hc-month-nav h2')).toHaveText(`${now.getFullYear()} 年 ${now.getMonth() + 1} 月`);
+
+  // Esc 关闭并恢复焦点。
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+test('agent plan, weekly goal and program proposals preview first, then update home and calendar after confirmation', async ({
+  page,
+}, info) => {
+  const pages = info.project.name === 'pages';
+  if (pages) {
+    await mockCodeforces(page);
+    await mockModel(page);
+  }
+  await restoreBackup(page, pages, trainingFixture(true), 'kaze');
+  await page.goto(home(pages));
+  await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
+  await expect(page.locator('.astra-composer')).toHaveCount(1);
+  const bar = page.locator('.home-today-bar');
+  await expect(bar).toContainText(/复习\s*3/);
+
+  const send = async (text: string) => {
+    await page.getByLabel('发送给星澪的消息').fill(text);
+    await page.getByRole('button', { name: '发送', exact: true }).click();
+  };
+  const confirmLatest = async (label: string, preview: RegExp) => {
+    const card = page.locator('.astra-proposal').last();
+    await expect(card).toContainText(label);
+    await expect(card.locator('pre').first()).toContainText(preview);
+    await expect(card).toContainText('待确认');
+    await card.getByRole('button', { name: '确认执行', exact: true }).click();
+    await expect(card).toContainText('已执行');
+  };
+
+  // 1) 调整今日题单：提案先只预览，题单数量不变；确认后才落库并刷新首页与日历。
+  await send('调题单：把今天题单里的待复盘题去掉');
+  const planCard = page.locator('.astra-proposal').last();
+  await expect(planCard).toContainText('调整每日题单');
+  await expect(planCard.locator('pre').first()).toContainText('修改前');
+  await expect(planCard.locator('pre').first()).toContainText('修改后');
+  await expect(planCard.locator('pre').first()).toContainText('Task 2500D');
+  await expect(bar).toContainText(/复习\s*3/);
+  await confirmLatest('调整每日题单', /修改后/);
+  await expect(bar).toContainText(/复习\s*2/);
+
+  const trigger = page.getByTestId('home-calendar-trigger');
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: '日历与活动' });
+  await expect(dialog.locator('.hc-day')).not.toContainText('Task 2500D');
+  await expect(dialog.locator('.hc-day')).toContainText('Task 2500C');
+  await dialog.getByRole('button', { name: '关闭日历' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // 2) 修改本周目标：别名归一为正式领域名，确认后日历概览更新。
+  await send('换图论：把这周目标改成图论');
+  const weeklyCard = page.locator('.astra-proposal').last();
+  await expect(weeklyCard.locator('pre').first()).toContainText('图与树');
+  await expect(weeklyCard.locator('pre').first()).toContainText('专注');
+  await expect(dialog).toHaveCount(0);
+  await confirmLatest('更新本周目标', /专注/);
+  await trigger.click();
+  await expect(dialog.locator('.hc-card').filter({ hasText: '本周目标' })).toContainText('专注 · 图与树');
+  await dialog.getByRole('button', { name: '关闭日历' }).click();
+
+  // 3) 启用 7 天长期训练计划：确认前不落草稿/计划，确认后首页出现计划日并进入日历。
+  await send('七天计划：帮我排一份 7 天训练计划');
+  const programCard = page.locator('.astra-proposal').last();
+  await expect(programCard.locator('pre').first()).toContainText('生成 7 天训练计划');
+  await confirmLatest('启用长期训练计划', /生成 7 天训练计划/);
+  await expect(bar.locator('.home-today-bar__program')).toContainText(/计划 D\d/);
+  await trigger.click();
+  await expect(dialog.locator('.hc-card').filter({ hasText: '长期训练计划' })).toContainText('7 天 · 每日 6 题');
+  await expect(dialog.locator('.hc-day')).toContainText('长期计划 ·');
+  await expect(dialog.locator('.hc-day')).toContainText('第 1/7 天');
+  await dialog.getByRole('button', { name: '关闭日历' }).click();
 });
 
 test('tool traces read in call order and never repeat the same call twice', async ({ page }, info) => {
@@ -248,7 +481,7 @@ test('tool traces read in call order and never repeat the same call twice', asyn
     await mockRepeatingModel(page);
   }
   await restoreBackup(page, pages);
-  await page.goto(coach(pages));
+  await page.goto(home(pages));
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
 
   // 「重复调用」标记让夹具模型连着两次请求同一个工具、同一组参数。
@@ -281,7 +514,7 @@ test('body text and tool traces interleave in the order they really happened', a
     await mockModel(page);
   }
   await restoreBackup(page, pages);
-  await page.goto(coach(pages));
+  await page.goto(home(pages));
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
 
   // 「交错」：模型先说一句，再调工具，最后给结论。
@@ -316,8 +549,12 @@ test('a tool that produces a card is shown once while the answer is still genera
     await mockModel(page);
   }
   await restoreBackup(page, pages);
-  await page.goto(coach(pages));
+  await page.goto(home(pages));
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
+  // 等首屏直调的「今日概况」轨迹出现，确认首页加载完成；新对话会清空它，采样期内只剩本轮轨迹。
+  await expect(
+    page.locator('.astra-log .agent-trace').filter({ hasText: '今日概况' }).first(),
+  ).toBeVisible();
 
   // 「卡片」：模型调一个会产出卡片的只读工具；「很慢」把回答拖后，留出生成中的时间窗。
   await page.getByLabel('发送给星澪的消息').fill('很慢 卡片 这周该练什么？');
@@ -352,7 +589,7 @@ test('the conversation follows new output to the bottom', async ({ page }, info)
     await mockModel(page);
   }
   await restoreBackup(page, pages);
-  await page.goto(coach(pages));
+  await page.goto(home(pages));
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
 
   // 视口压矮一点，让对话区真的能滚动。
@@ -415,7 +652,7 @@ test('a view the user scrolled up is not dragged back to the bottom', async ({ p
     await mockModel(page);
   }
   await restoreBackup(page, pages);
-  await page.goto(coach(pages));
+  await page.goto(home(pages));
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
 
   // 视口压矮一点，让对话区真的能滚动。
@@ -441,7 +678,7 @@ test('a scrolled-up view is respected even when the chat area renders after moun
     await mockModel(page);
   }
   await restoreBackup(page, pages);
-  await page.goto(coach(pages));
+  await page.goto(home(pages));
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
 
   await page.setViewportSize({ width: 1440, height: 420 });
@@ -464,7 +701,7 @@ test('conversation history is reachable, named by the first message and survives
     await mockModel(page);
   }
   await restoreBackup(page, pages);
-  await page.goto(coach(pages));
+  await page.goto(home(pages));
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
 
   // 聊一句，产生一段可回溯的对话。

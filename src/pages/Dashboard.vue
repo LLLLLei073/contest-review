@@ -208,7 +208,7 @@ watch(
     <p v-if="section === 'today' && summaryLoadingNotice" role="status">正在读取训练摘要…</p>
     <div v-show="section === 'today'" class="training-shortcuts" :aria-busy="learning.loading.value">
       <RouterLink to="/problems">错题本与复盘 →</RouterLink>
-      <RouterLink to="/?view=plan"
+      <RouterLink to="/today?view=plan"
         >计划：{{
           latestRevision?.kind === 'revision'
             ? latestRevision.reverted
@@ -218,7 +218,7 @@ watch(
         }}
         →</RouterLink
       >
-      <RouterLink to="/?view=transfers">待验证迁移 {{ pendingTransfers }} 项 →</RouterLink>
+      <RouterLink to="/today?view=transfers">待验证迁移 {{ pendingTransfers }} 项 →</RouterLink>
     </div>
   </div>
   <template v-if="section === 'plan'">
@@ -256,7 +256,7 @@ watch(
         :day="day"
         :cf="!!settings.activeHandle"
         :atcoder="!!settings.activeAtcoder"
-        @goal="router.push('/?view=plan')"
+        @goal="router.push('/today?view=plan')"
       />
       <div class="daily-tools">
         <section v-if="settings.activeHandle" class="panel weekly-goal">
@@ -270,7 +270,7 @@ watch(
               </p>
               <p v-else>请选择本周方向，再生成今天的新知题单。复习题照常可做。</p>
             </div>
-            <RouterLink class="small-button" to="/?view=plan">
+            <RouterLink class="small-button" to="/today?view=plan">
               {{ day?.weeklyGoal ? '调整目标' : '选择目标' }}
             </RouterLink>
           </div>
@@ -304,11 +304,11 @@ watch(
           >今天是长期计划的挑战日（第 {{ day.programDay.index + 1 }} 天）：冲击更高难度，做不完的题会自动顺延补做。</template
         >
         <template v-else
-          >今天是长期计划的总复盘日（第 {{ day.programDay.index + 1 }} 天）：完成后到<RouterLink to="/?view=plan"
+          >今天是长期计划的总复盘日（第 {{ day.programDay.index + 1 }} 天）：完成后到<RouterLink to="/today?view=plan"
             >计划工作台</RouterLink
           >查看总结报告。</template
         >
-        <RouterLink v-if="day.programDay.phase === 'checkpoint'" to="/?view=plan">去校准 →</RouterLink>
+        <RouterLink v-if="day.programDay.phase === 'checkpoint'" to="/today?view=plan">去校准 →</RouterLink>
       </div>
       <div class="daily-columns">
         <TrainingLane

@@ -54,7 +54,7 @@ onMounted(async () => {
 function onRunTool(event: Event) {
   const detail = (event as CustomEvent<{ name: string; input?: Record<string, unknown> }>).detail;
   if (!detail?.name) return;
-  void router.push({ path: '/coach', query: { tool: detail.name } });
+  void router.push({ path: '/', query: { tool: detail.name } });
 }onMounted(() => window.addEventListener('astra:run-tool', onRunTool));
 
 let pendingFocusPath: string | null = null;
@@ -125,8 +125,8 @@ watch(initialized, (ready) => {
 
 /* ---- 详情页的轻量页头：返回 + 标题 + 更多 ---- */
 const detailTitles: Record<string, string> = {
-  '/': '今日训练',
-  '/coach': '星澪教练',
+  '/': '星澪教练',
+  '/today': '今日训练',
   '/contests': '比赛复盘',
   '/problems': '错题复盘',
   '/knowledge': '知识中心',

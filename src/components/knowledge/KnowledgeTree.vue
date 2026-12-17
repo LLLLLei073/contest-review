@@ -257,7 +257,7 @@ defineExpose({ redraw });
           <strong>{{ overall.targets }}</strong
           ><span>学习目标</span>
         </div>
-        <RouterLink class="small-button" to="/?view=plan">学习路径 →</RouterLink>
+        <RouterLink class="small-button" to="/today?view=plan">学习路径 →</RouterLink>
       </div>
       <div class="skill-legend" aria-label="难度图例">
         <span v-for="t in difficultyTiers" :key="t.level" :data-level="t.level"
@@ -427,7 +427,7 @@ defineExpose({ redraw });
                   <RouterLink
                     class="text-link"
                     :to="{
-                      path: '/coach',
+                      path: '/',
                       query: {
                         skill: node.card.id,
                         ask: `我在技能树上正在推进「${node.card.title}」，请结合我的掌握进度（${

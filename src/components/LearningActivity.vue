@@ -79,7 +79,7 @@ async function evaluate(id: string, result: 'independent' | 'hint' | 'failed') {
             <RouterLink v-for="k in f.knowledgeIds" :key="k" :to="'/knowledge?card=' + k"
               >{{ state?.knowledge.find((n) => n.id === k)?.title }}
             </RouterLink>
-            <p><RouterLink to="/?view=plan">在学习路径中选择目标并预览安排 →</RouterLink></p>
+            <p><RouterLink to="/today?view=plan">在学习路径中选择目标并预览安排 →</RouterLink></p>
           </div></template
         >
       </article>

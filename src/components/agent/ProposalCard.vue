@@ -9,6 +9,8 @@ const labels = {
   weekly: '更新本周目标',
   transfer: '安排迁移任务',
   agent: '调整未来题单',
+  plan: '调整每日题单',
+  program: '启用长期训练计划',
 };
 const statuses = { pending: '待确认', applied: '已执行', expired: '已失效', rejected: '已拒绝' };
 </script>
