@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Send, Square, X } from 'lucide-vue-next';
+import { ChevronRight, Send, Square, X } from 'lucide-vue-next';
 import { api, dataRevision, settings } from '../api';
 import { refreshToLatest, updateAvailable } from '../app-version';
 import { useAgentChat } from '../agent/useAgentChat';
@@ -15,9 +15,13 @@ import SessionList from '../components/agent/SessionList.vue';
 import ToolTrace from '../components/agent/ToolTrace.vue';
 import GuidedReview from '../components/review/GuidedReview.vue';
 import HomeCalendar from '../components/home/HomeCalendar.vue';
+import HomeBriefing from '../components/home/HomeBriefing.vue';
+import HomeWeekStrip from '../components/home/HomeWeekStrip.vue';
+import TodaySummaryCard from '../components/home/TodaySummaryCard.vue';
 import { MARK_STROKE, MARK_VIEWBOX, aiMark } from '../brand/marks';
 import { knowledgeCards } from '../../shared/knowledge';
 import { monthGridRange, type HomeCalendarPayload } from '../../shared/home-calendar';
+import type { HomeOverviewPayload } from '../../shared/home-overview';
 import type { AgentContext } from '../../shared/agent-domain';
 
 const route = useRoute();
@@ -117,6 +121,7 @@ const calendar = ref<HomeCalendarPayload | null>(null);
 const calendarError = ref('');
 const calendarLoading = ref(false);
 const calendarMonth = ref(new Date(new Date().getFullYear(), new Date().getMonth(), 1, 12));
+const calendarRef = ref<InstanceType<typeof HomeCalendar> | null>(null);
 let calendarSerial = 0;
 async function loadCalendar() {
   const serial = ++calendarSerial;
@@ -140,26 +145,66 @@ async function loadCalendar() {
 watch(calendarMonth, () => {
   void loadCalendar();
 });
-// 对话确认写操作、同步、复盘等都会自增 dataRevision：日历与今日安排跟着刷新。
+
+/* ---- 首页总览：标题、进度、周条、复盘正文与今日小结卡（只读，AI 未配置也可用） ---- */
+const overview = ref<HomeOverviewPayload | null>(null);
+const overviewError = ref('');
+const overviewLoading = ref(false);
+let overviewSerial = 0;
+async function loadOverview() {
+  const serial = ++overviewSerial;
+  overviewLoading.value = true;
+  overviewError.value = '';
+  try {
+    const next = await api<HomeOverviewPayload>('/training/home');
+    if (serial === overviewSerial) overview.value = next;
+  } catch (e) {
+    if (serial === overviewSerial) overviewError.value = (e as Error).message;
+  } finally {
+    if (serial === overviewSerial) overviewLoading.value = false;
+  }
+}
+const headlineTitle = computed(
+  () =>
+    overview.value?.headline.title ??
+    (overviewLoading.value ? '正在读取训练安排…' : overview.value ? '训练概览' : '训练首页'),
+);
+const headlinePercent = computed(() => overview.value?.headline.percent ?? 0);
+const progressLabel = computed(() => {
+  const kind = overview.value?.headline.progressKind;
+  return kind === 'program' ? '计划进度' : kind === 'weekly' ? '本周目标' : '进度';
+});
+const progressAria = computed(() => {
+  const headline = overview.value?.headline;
+  return headline
+    ? `${headline.progressLabel} ${headline.percent}%，打开日历与活动`
+    : '打开日历与活动';
+});
+function openCalendar(date?: string) {
+  calendarRef.value?.openAt(date ?? overview.value?.today);
+}
+
+// 对话确认写操作、同步、复盘等都会自增 dataRevision：日历、今日安排与总览跟着刷新。
 let calendarTimer: ReturnType<typeof setTimeout> | undefined;
 watch(dataRevision, () => {
   clearTimeout(calendarTimer);
-  calendarTimer = setTimeout(() => void loadCalendar(), 120);
-});
-const todayLabel = computed(() => {
-  const raw = calendar.value?.today;
-  const date = raw
-    ? new Date(Number(raw.slice(0, 4)), Number(raw.slice(5, 7)) - 1, Number(raw.slice(8, 10)), 12)
-    : new Date();
-  const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-  return `${date.getMonth() + 1} 月 ${date.getDate()} 日 · ${weekdays[date.getDay()]}`;
+  calendarTimer = setTimeout(() => {
+    void loadCalendar();
+    void loadOverview();
+  }, 120);
 });
 
 /** 首页示例话术：只填充输入框，不跳转、不自动发送。 */
 const suggestions = ['今天该练什么', '把到期的题排出来', '把这周目标换成图论', '帮我排一份 7 天训练计划'];
+const PLAN_ADJUST_PROMPT = '把本周目标改成图论专项';
 const composer = ref<HTMLTextAreaElement | null>(null);
 function useSuggestion(text: string) {
   input.value = text;
+  void nextTick(() => composer.value?.focus());
+}
+/** 「调整计划」chip：把一句可执行指令填进输入框，由用户决定是否发送。 */
+function fillPlanAdjustment() {
+  input.value = PLAN_ADJUST_PROMPT;
   void nextTick(() => composer.value?.focus());
 }
 
@@ -167,12 +212,14 @@ function useSuggestion(text: string) {
  * 自动滚到底部：生成过程中正文不断变长，视口要跟着走。
  *
  * 只在用户本来就在底部时跟随——他主动上滚看历史时不该被拽回来。
+ * 首屏只加载了只读概况（还没有用户消息）时不滚动，让复盘正文与小结卡留在视野里。
  */
 const logEl = ref<HTMLElement | null>(null);
 const { scrollToBottom } = useStickToBottom(logEl);
 watch(
   () => [draft.value, activity.value.length, timeline.value.length] as const,
   () => {
+    if (!busy.value && messages.value.length === 0) return;
     void nextTick(() => scrollToBottom());
   },
 );
@@ -230,7 +277,7 @@ async function detectStatus() {
 onMounted(async () => {
   // ⌘K 命令与卡片 CTA 共用同一个工具通道：产物回到对话流里。
   registerToolRunner((name, input) => chat.runTool(name, input));
-  await Promise.all([detectStatus(), loadCalendar()]);
+  await Promise.all([detectStatus(), loadCalendar(), loadOverview()]);
   // 其他页面触发的工具：在这里执行，产物直接进对话流。
   const tool = route.query.tool;
   if (typeof tool === 'string' && tool && aiReady.value) {
@@ -262,6 +309,7 @@ watch(
   () => {
     void detectStatus();
     void loadCalendar();
+    void loadOverview();
   },
 );
 onBeforeUnmount(() => {
@@ -285,35 +333,44 @@ onBeforeUnmount(() => {
   <div class="astra-layout home-shell">
     <section class="astra-dialog" aria-label="星澪对话">
       <header class="home-topbar">
-        <div class="home-brand">
-          <svg
-            class="agent-mark home-brand__mark"
-            :viewBox="MARK_VIEWBOX"
-            fill="none"
-            :stroke-width="MARK_STROKE"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path v-for="(d, index) in aiMark" :key="index" :d="d" />
-          </svg>
-          <div class="home-brand__text">
-            <strong>星澪</strong>
-            <span class="home-brand__date">{{ todayLabel }}</span>
-          </div>
+        <div class="home-topbar__title">
+          <h1 class="home-headline">{{ headlineTitle }}</h1>
         </div>
         <div class="home-topbar__actions">
-          <RouterLink class="home-topbar__link" to="/today">今日训练</RouterLink>
+          <button
+            type="button"
+            class="home-progress"
+            data-testid="home-progress"
+            :aria-label="progressAria"
+            :title="overview?.headline.progressLabel"
+            @click="openCalendar()"
+          >
+            <span class="home-progress__num">{{ headlinePercent }}</span>
+            <span class="home-progress__meta">
+              <small>%</small>
+              <span>{{ progressLabel }}</span>
+            </span>
+            <ChevronRight :size="16" aria-hidden="true" />
+          </button>
           <HomeCalendar
+            ref="calendarRef"
             v-model:month="calendarMonth"
             :payload="calendar"
             :loading="calendarLoading"
             :error="calendarError"
             @retry="loadCalendar"
           />
+          <RouterLink class="home-topbar__link" to="/today">今日训练</RouterLink>
         </div>
       </header>
+
+      <div class="home-week">
+        <HomeWeekStrip
+          :days="overview?.week.days ?? []"
+          :loading="overviewLoading"
+          @select="openCalendar"
+        />
+      </div>
 
       <div class="home-today-bar" aria-label="今日安排">
         <span class="home-today-bar__label">今日安排</span>
@@ -357,9 +414,15 @@ onBeforeUnmount(() => {
       </div>
 
       <div ref="logEl" class="astra-log" tabindex="0" aria-label="对话消息">
+        <HomeBriefing v-if="overview?.briefing" :briefing="overview.briefing" />
+        <TodaySummaryCard v-if="overview?.card" :card="overview.card" />
+        <div v-if="overviewError" class="home-overview-error" role="alert">
+          <span>训练总览读取失败：{{ overviewError }}</span>
+          <button type="button" class="button small" @click="loadOverview">重试</button>
+        </div>
         <header class="home-lead">
           <div class="home-lead-row">
-            <h1>想从哪里继续？</h1>
+            <h2 class="home-lead__title">想从哪里继续？</h2>
             <button
               v-if="aiReady"
               class="button small"
@@ -567,28 +630,57 @@ onBeforeUnmount(() => {
         </template>
       </div>
 
+      <nav class="home-chips" aria-label="快捷操作">
+        <RouterLink class="home-chip" to="/statistics?view=monthly">
+          <span aria-hidden="true">📅</span>月度报告
+        </RouterLink>
+        <button
+          v-if="aiReady"
+          type="button"
+          class="home-chip"
+          data-testid="chip-adjust-plan"
+          @click="fillPlanAdjustment"
+        >
+          <span aria-hidden="true">📝</span>调整计划
+        </button>
+        <RouterLink v-else class="home-chip" data-testid="chip-adjust-plan" to="/today?view=plan">
+          <span aria-hidden="true">📝</span>调整计划
+        </RouterLink>
+        <RouterLink class="home-chip" to="/settings?view=sync">
+          <span aria-hidden="true">📥</span>导入比赛数据
+        </RouterLink>
+      </nav>
+
       <template v-if="aiReady">
         <ProposalCard v-for="p in proposals" :key="p.id" :proposal="p" :busy="busy" @decide="decide" />
         <form class="astra-composer" @submit.prevent="submit">
           <label class="sr-only" for="astra-home-input">发送给星澪的消息</label>
-          <textarea
-            id="astra-home-input"
-            ref="composer"
-            v-model="input"
-            rows="3"
-            maxlength="10000"
-            placeholder="说说你卡住的地方，或今天想达成的目标…"
-            @keydown.ctrl.enter.prevent="submit"
-            @keydown.meta.enter.prevent="submit"
-          ></textarea>
-          <div>
-            <span class="subtle small">Ctrl / ⌘ + Enter 发送 · 解题帮助会计入提示记录</span>
-            <button v-if="busy" type="button" class="button" @click="stop">
+          <div class="astra-composer__box">
+            <textarea
+              id="astra-home-input"
+              ref="composer"
+              v-model="input"
+              rows="1"
+              maxlength="10000"
+              placeholder="给回解发消息"
+              @keydown.ctrl.enter.prevent="submit"
+              @keydown.meta.enter.prevent="submit"
+            ></textarea>
+            <button v-if="busy" type="button" class="button astra-composer__stop" @click="stop">
               <Square :size="14" /> 停止生成
             </button>
-            <button v-else type="submit" class="cta-send" :disabled="!input.trim()">
-              <Send :size="15" /> 发送
+            <button
+              v-else
+              type="submit"
+              class="cta-send astra-composer__send"
+              :disabled="!input.trim()"
+              aria-label="发送"
+            >
+              <Send :size="16" aria-hidden="true" /><span class="astra-composer__send-text">发送</span>
             </button>
+          </div>
+          <div class="astra-composer__foot">
+            <span class="subtle small">Ctrl / ⌘ + Enter 发送 · 解题帮助会计入提示记录</span>
           </div>
         </form>
       </template>
@@ -616,48 +708,90 @@ onBeforeUnmount(() => {
   </div>
 </template>
 <style scoped>
+.home-shell {
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 0;
+}
 .home-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
-  padding: 12px var(--space-5);
-  border-bottom: 1px solid var(--line);
-}
-.home-brand {
-  display: flex;
-  align-items: center;
   gap: 10px;
+  padding: 18px 24px 8px;
+}
+.home-topbar__title {
+  flex: 1 1 auto;
   min-width: 0;
 }
-.home-brand__mark {
-  width: 22px;
-  height: 22px;
-  flex: none;
-}
-.home-brand__text {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  min-width: 0;
-}
-.home-brand__text strong {
-  font-size: var(--text-lg);
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
-.home-brand__date {
-  color: var(--muted);
-  font-size: var(--text-xs);
-  white-space: nowrap;
+.home-headline {
+  margin: 0;
+  font-family: inherit;
+  font-size: clamp(18px, 2.2vw, 24px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.28;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 .home-topbar__actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 4px;
   flex: none;
 }
+.home-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 4px 6px 4px 8px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--ink);
+  transition: background var(--motion-fast) var(--motion-out);
+}
+.home-progress:hover {
+  background: var(--home-surface-dim);
+  border-color: transparent;
+}
+.home-progress__num {
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.home-progress__meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  line-height: 1;
+}
+.home-progress__meta small {
+  color: var(--highlight);
+  font-size: 10px;
+  font-weight: 600;
+}
+.home-progress__meta span {
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.home-progress > svg {
+  margin-left: 1px;
+  color: var(--muted);
+}
+.home-topbar :deep(.hc-trigger) {
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 999px;
+}
 .home-topbar__link {
+  padding: 0 4px;
   color: var(--muted);
   font-size: var(--text-sm);
   white-space: nowrap;
@@ -665,16 +799,36 @@ onBeforeUnmount(() => {
 .home-topbar__link:hover {
   color: var(--highlight);
 }
+.home-week {
+  padding: 0 20px;
+}
+.home-shell .astra-log {
+  padding: 10px 24px 14px;
+}
+.home-overview-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
 .home-today-bar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 12px;
-  padding: 9px var(--space-5);
-  border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--surface-raised) 45%, var(--paper));
+  gap: 4px 10px;
+  padding: 7px 24px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  background: color-mix(in srgb, var(--surface-raised) 32%, transparent);
   color: var(--muted);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
 }
 .home-today-bar__label {
   color: var(--ink);
@@ -717,7 +871,7 @@ onBeforeUnmount(() => {
   text-decoration: underline;
 }
 .home-lead {
-  padding: var(--space-5) var(--space-4) 0;
+  padding: 6px 0 0;
 }
 /* 版本提示：平时不渲染；出现时也只占一行，不打断对话。 */
 .update-banner {
@@ -735,11 +889,14 @@ onBeforeUnmount(() => {
 .update-banner .icon-button {
   margin-left: auto;
 }
-.home-lead h1 {
-  margin: 0 0 var(--space-3);
-  font-size: clamp(22px, 2.6vw, 28px);
-  font-weight: 600;
-  letter-spacing: -0.01em;
+.home-lead__title {
+  margin: 0;
+  font-family: inherit;
+  font-size: var(--text-lg);
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: 0;
+  color: var(--ink);
 }
 /* 标题与历史对话入口同一行：历史是入口，不是首屏的主角。 */
 .home-lead-row {
@@ -747,16 +904,13 @@ onBeforeUnmount(() => {
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-3);
-  margin-bottom: var(--space-3);
-}
-.home-lead-row h1 {
-  margin: 0;
+  margin-bottom: 8px;
 }
 .home-shortcuts {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 16px;
-  margin-bottom: var(--space-4);
+  margin-bottom: 10px;
   font-size: var(--text-sm);
 }
 .home-shortcuts a {
@@ -767,13 +921,13 @@ onBeforeUnmount(() => {
   color: var(--highlight);
 }
 .home-suggestions {
-  display: grid;
-  gap: var(--space-2);
-  max-width: 46ch;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
 }
 .home-suggestion {
   color: var(--muted);
-  font-size: var(--text-base);
+  font-size: 12.5px;
   line-height: 1.6;
   cursor: pointer;
   transition: color var(--motion-fast) var(--motion-out);
@@ -782,14 +936,113 @@ onBeforeUnmount(() => {
 .home-suggestion:focus-visible {
   color: var(--highlight);
 }
+/* 横向快捷 chip：对应截图底部的胶囊入口行，窄屏可横向滑动。 */
+.home-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding: 4px 22px 10px;
+}
+.home-chips::-webkit-scrollbar {
+  display: none;
+}
+.home-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--home-chip-border);
+  border-radius: 14px;
+  background: var(--home-chip-bg);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--motion-fast) var(--motion-out),
+    border-color var(--motion-fast) var(--motion-out);
+}
+.home-chip:hover {
+  background: var(--home-surface-dim);
+  border-color: var(--home-chip-border);
+  color: var(--ink);
+}
+.home-chip > span[aria-hidden='true'] {
+  font-size: 15px;
+  line-height: 1;
+}
+/* 底部输入栏：圆角输入容器 + 圆形发送按钮（深色贴近截图，浅色保持文字按钮）。 */
+.home-shell .astra-composer {
+  border-top: 0;
+  padding: 6px 22px 14px;
+  background: transparent;
+}
+.astra-composer__box {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 0;
+}
+.home-shell .astra-composer__box textarea {
+  flex: 1;
+  width: 100%;
+  min-height: 46px;
+  max-height: 160px;
+  resize: none;
+  padding: 12px 14px;
+  border-radius: 15px;
+  border: 1px solid var(--home-composer-border);
+  background: var(--home-composer-bg);
+  color: var(--ink);
+  font-size: var(--text-base);
+  line-height: 1.5;
+}
+.home-shell .astra-composer__box textarea:focus {
+  border-color: var(--highlight);
+  box-shadow: none;
+}
+.home-shell .astra-composer__box textarea::placeholder {
+  color: var(--muted);
+}
+.astra-composer__send {
+  flex: none;
+  min-height: 46px;
+  padding: 0 18px;
+  border-radius: 15px;
+}
+.astra-composer__stop {
+  flex: none;
+  min-height: 46px;
+  border-radius: 15px;
+}
+.home-shell .astra-composer__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 0 4px;
+}
+.home-shell .astra-composer__foot > span {
+  min-width: 0;
+}
+
 .home-degrade {
   display: grid;
   gap: 10px;
-  margin: var(--space-4) var(--space-4) var(--space-2);
+  margin: 14px 0 4px;
   padding: 16px 18px;
   border: 1px solid var(--line);
   border-left: 3px solid var(--highlight);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--paper);
 }
 .home-degrade h2 {
@@ -807,7 +1060,7 @@ onBeforeUnmount(() => {
   margin-top: 4px;
 }
 .home-guided-hint {
-  margin: var(--space-4) var(--space-4) 0;
+  margin: 14px 0 0;
   padding: 10px 14px;
   border: 1px solid var(--line);
   border-left: 3px solid var(--highlight);
@@ -835,11 +1088,6 @@ onBeforeUnmount(() => {
   color: var(--highlight);
   animation: agent-breathe var(--motion-fast) var(--motion-out);
 }
-.home-brand__mark {
-  width: 22px;
-  height: 22px;
-  flex: none;
-}
 .agent-origin {
   margin-left: auto;
   color: var(--muted);
@@ -865,23 +1113,75 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 700px) {
   .home-topbar {
-    padding: 10px 14px;
+    gap: 6px;
+    padding: 12px 16px 4px;
   }
-  .home-brand__date {
+  /* 移动端标题压缩到 16px，与参照截图一致，同时保证「日常训练养成 · 连续第 N 天」单行不折。 */
+  .home-headline {
+    font-size: 16px;
+    line-height: 1.3;
+    letter-spacing: -0.015em;
+  }
+  .home-progress__num {
+    font-size: 20px;
+  }
+  /* 窄屏只保留「%」；完整口径在按钮 title 与 aria-label 里，标题因此能单行放下。 */
+  .home-progress__meta span {
+    display: none;
+  }
+  .home-topbar :deep(.hc-trigger) {
+    justify-content: center;
+    min-width: 34px;
+    padding: 0 8px;
+    gap: 4px;
+  }
+  .home-topbar :deep(.hc-trigger__text) {
     display: none;
   }
   .home-topbar__link {
     display: none;
   }
+  .home-week {
+    padding: 0 6px;
+  }
+  .home-shell .astra-log {
+    padding: 8px 16px 12px;
+  }
   .home-today-bar {
-    padding: 8px 14px;
+    gap: 4px 8px;
+    padding: 6px 16px;
+    font-size: var(--text-xs);
+  }
+  .home-today-bar__program {
+    display: none;
+  }
+  .home-today-bar__link {
+    font-size: var(--text-xs);
   }
   .home-lead {
-    padding: 16px 14px 0;
+    padding: 6px 0 0;
+  }
+  .home-chips {
+    padding: 4px 14px 8px;
+  }
+  .home-chip {
+    min-height: 34px;
+    padding: 0 12px;
+  }
+  .home-shell .astra-composer {
+    padding: 4px 14px 10px;
+  }
+  .home-shell .astra-composer__foot > span {
+    max-width: none;
+    font-size: 10.5px;
+    line-height: 1.4;
   }
   .home-degrade {
-    margin: 14px 14px 4px;
+    margin: 12px 0 4px;
     padding: 14px;
+  }
+  .home-guided-hint {
+    margin: 12px 0 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {

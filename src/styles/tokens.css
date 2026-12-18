@@ -46,6 +46,26 @@
   --zone-5: #b63d50;
   --shadow-color: #192e4520;
   --code-surface: #f0f3f7;
+  /* 首页（Sigma 形态）：周条、训练小结卡、快捷 chip 与输入容器。 */
+  --home-surface-dim: #eef2f5;
+  --home-week-today: #ffffff;
+  --home-week-today-border: #d5dde6;
+  --home-card-face: radial-gradient(
+      120% 120% at 0% 0%,
+      color-mix(in srgb, var(--highlight) 7%, transparent) 0%,
+      transparent 55%
+    ),
+    linear-gradient(160deg, #ffffff 0%, #f5f7f9 100%);
+  --home-card-shadow: 0 12px 30px #192e4512;
+  --home-card-border: #dfe6ed;
+  --home-ring-track: #e2e8ee;
+  --home-ring-fill: var(--highlight);
+  --home-highlight-soft: color-mix(in srgb, var(--highlight) 12%, transparent);
+  --home-chip-bg: #ffffff;
+  --home-chip-border: #dfe6ee;
+  --home-composer-bg: #f1f4f7;
+  --home-composer-border: #dce3eb;
+  --home-thumb-bg: #e9eef3;
   --motion-fast: 160ms;
   --motion-standard: 260ms;
   --motion-land: linear(0, 0.32 8%, 0.79 20%, 1.03 30%, 1.01 46%, 1);
@@ -64,23 +84,43 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --canvas: #0d1520;
-  --paper: #152131;
-  --surface-raised: #203044;
-  --ink: #e4ecf5;
-  --muted: #a6b5c8;
-  --line: #35475c;
+  /* 深色主题贴近首页截图：近黑中性底、轻微高光、绿色系强调色。 */
+  --canvas: #07090c;
+  --paper: #101318;
+  --surface-raised: #1a1f26;
+  --ink: #eef2f5;
+  --muted: #9aa4af;
+  --line: #242a32;
   /* 单一强调色：深色主题下的绿。 */
-  --highlight: #4fe3a1;
-  --highlight-hover: #7df0bd;
-  --on-highlight: #06251a;
-  --accent-soft: color-mix(in srgb, var(--highlight) 12%, var(--paper));
-  --reward: #edc477;
-  --reward-soft: #3a3122;
+  --highlight: #6ee7a0;
+  --highlight-hover: #93f2bc;
+  --on-highlight: #052012;
+  --accent-soft: color-mix(in srgb, var(--highlight) 14%, var(--paper));
+  --reward: #f0c674;
+  --reward-soft: #332a1a;
   --danger: #ff9eaf;
-  --danger-soft: #402635;
-  --shadow-color: #00000038;
-  --code-surface: #101a28;
+  --danger-soft: #3b2429;
+  --shadow-color: #00000073;
+  --code-surface: #0c1016;
+  --home-surface-dim: #171c23;
+  --home-week-today: #141920;
+  --home-week-today-border: #303947;
+  --home-card-face: radial-gradient(
+      120% 120% at 0% 0%,
+      color-mix(in srgb, var(--highlight) 10%, transparent) 0%,
+      transparent 55%
+    ),
+    linear-gradient(160deg, #171c22 0%, #101419 100%);
+  --home-card-shadow: 0 18px 40px #00000066;
+  --home-card-border: #252c35;
+  --home-ring-track: #2b333d;
+  --home-ring-fill: var(--highlight);
+  --home-highlight-soft: color-mix(in srgb, var(--highlight) 18%, transparent);
+  --home-chip-bg: #171c22;
+  --home-chip-border: #262e37;
+  --home-composer-bg: #151a20;
+  --home-composer-border: #262e37;
+  --home-thumb-bg: #1b222b;
   /* 难度五档深色版：提亮以保证对比度。 */
   --diff-1: #7fd695;
   --diff-2: #7fbfe8;

@@ -302,6 +302,32 @@ function goBack() {
 .tab-item.active {
   color: var(--highlight);
 }
+/* 深色主题贴近 Sigma 首页：近黑底栏、纯文字 Tab、激活项提亮加粗。 */
+:root[data-theme='dark'] .tab-bar {
+  border-top-color: color-mix(in srgb, var(--line) 45%, transparent);
+  background: color-mix(in srgb, var(--canvas) 94%, transparent);
+}
+:root[data-theme='dark'] .tab-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--muted);
+}
+:root[data-theme='dark'] .tab-item.active {
+  color: var(--ink);
+  font-weight: 700;
+}
+:root[data-theme='dark'] .tab-icon {
+  display: none;
+}
+:root[data-theme='dark'] .tab-indicator {
+  height: 2px;
+  background: var(--highlight);
+  opacity: 0.9;
+}
 .tab-icon {
   width: 20px;
   height: 20px;

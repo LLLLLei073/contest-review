@@ -9,6 +9,7 @@ import { LearningService } from '../shared/learning-service.js';
 import { PlanningService } from '../shared/planning-service.js';
 import { ProgramService } from '../shared/program-service.js';
 import { buildHomeCalendar } from '../shared/home-calendar.js';
+import { buildHomeOverview } from '../shared/home-overview.js';
 import { monthlyReport } from '../shared/monthly-report.js';
 import staticPlugin from '@fastify/static';
 import { existsSync } from 'node:fs';
@@ -472,6 +473,7 @@ export async function buildApp(
   app.get<{ Querystring: { from?: string; to?: string } }>('/api/training/calendar', async (req) =>
     buildHomeCalendar(store, { from: req.query.from, to: req.query.to }),
   );
+  app.get('/api/training/home', async () => buildHomeOverview(store));
   app.get('/api/training/weekly', async () => store.weeklyProgress());
   app.get('/api/training/pace', async () => ({ bands: store.pace() }));
   app.get('/api/training/upcoming', async () => ({ days: store.upcomingReviews() }));

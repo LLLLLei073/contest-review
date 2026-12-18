@@ -134,13 +134,30 @@ function syncSelection() {
   if (!selectedDate.value || !selectedDate.value.startsWith(prefix))
     selectedDate.value = today.value.startsWith(prefix) ? today.value : prefix + '01';
 }
-function openPanel() {
-  syncSelection();
-  if (today.value.startsWith(`${props.month.getFullYear()}-${pad(props.month.getMonth() + 1)}-`))
-    selectedDate.value = today.value;
+function openAt(date?: string) {
+  if (date) {
+    const [year, month, day] = date.split('-').map(Number);
+    if (year && month && day) {
+      selectedDate.value = date;
+      const target = new Date(year, month - 1, 1, 12);
+      if (
+        target.getFullYear() !== props.month.getFullYear() ||
+        target.getMonth() !== props.month.getMonth()
+      )
+        emit('update:month', target);
+    }
+  } else {
+    syncSelection();
+    if (today.value.startsWith(`${props.month.getFullYear()}-${pad(props.month.getMonth() + 1)}-`))
+      selectedDate.value = today.value;
+  }
   open.value = true;
   void nextTick(() => closeButton.value?.focus());
 }
+function openPanel() {
+  openAt();
+}
+defineExpose({ openAt });
 function close() {
   if (!open.value) return;
   open.value = false;

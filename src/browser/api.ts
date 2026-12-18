@@ -6,6 +6,7 @@ import { LearningService } from '../../shared/learning-service';
 import { PlanningService } from '../../shared/planning-service';
 import { ProgramService } from '../../shared/program-service';
 import { buildHomeCalendar } from '../../shared/home-calendar';
+import { buildHomeOverview } from '../../shared/home-overview';
 import { monthlyReport } from '../../shared/monthly-report';
 import { listAiModels } from '../../shared/ai-models';
 import { attemptSchema, reviewSchema } from '../../shared/domain';
@@ -317,6 +318,7 @@ export async function browserApi<T>(path: string, body?: unknown, method = 'GET'
         from: url.searchParams.get('from') ?? undefined,
         to: url.searchParams.get('to') ?? undefined,
       });
+    else if (route === '/training/home' && method === 'GET') result = buildHomeOverview(store);
     else if (route === '/training/weekly' && method === 'GET') result = store.weeklyProgress();
     else if (route === '/training/pace' && method === 'GET') result = { bands: store.pace() };
     else if (route === '/training/upcoming' && method === 'GET') result = { days: store.upcomingReviews() };
