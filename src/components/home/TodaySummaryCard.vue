@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Check, ChevronDown } from 'lucide-vue-next';
+import { Check, ChevronDown, ChevronRight } from 'lucide-vue-next';
 import type { TodaySummaryCard as TodaySummaryCardPayload } from '../../../shared/home-overview';
 
 const props = defineProps<{
@@ -147,6 +147,41 @@ function reasonWidth(count: number) {
           </li>
         </ul>
         <p v-else class="tsc-empty">今天还没有重做记录。</p>
+      </section>
+
+      <section class="tsc-section" aria-label="今日连战">
+        <header class="tsc-section__head">
+          <h3>今日连战</h3>
+          <span v-if="card.battle.sessions">
+            {{ card.battle.sessions }} 场 · 完成 {{ card.battle.answered }}/{{ card.battle.questions }} 题 ·
+            得分 {{ card.battle.score }}
+          </span>
+          <RouterLink v-else to="/battle" class="tsc-section__link">去连战 →</RouterLink>
+        </header>
+        <template v-if="card.battle.sessions">
+          <ul class="tsc-battles">
+            <li v-for="item in card.battle.items" :key="item.id">
+              <RouterLink :to="{ path: '/battle', query: { session: item.id } }" class="tsc-battles__link">
+                <span class="tsc-battles__name">{{ item.theme }}</span>
+                <span class="tsc-battles__meta">
+                  {{ item.answered }}/{{ item.questions }} 题 · 连对 {{ item.maxStreak }}
+                </span>
+                <span class="tsc-battles__score">{{ item.score }} 分</span>
+                <ChevronRight :size="13" aria-hidden="true" />
+              </RouterLink>
+            </li>
+          </ul>
+          <p class="tsc-battle-summary">
+            独立 {{ card.battle.independent }} · 提示 {{ card.battle.hint }} · 没做出来
+            {{ card.battle.failed }}<template v-if="card.battle.unanswered">
+              · 未作答 {{ card.battle.unanswered }}</template
+            >
+            · 用时 {{ card.battle.minutes }} 分钟
+          </p>
+        </template>
+        <p v-else class="tsc-empty">
+          今天还没有已结算的连战；<RouterLink to="/battle">去连战</RouterLink> 按错题本与今日题单开一局。
+        </p>
       </section>
 
       <section class="tsc-section" aria-label="错因分布">
@@ -380,14 +415,64 @@ function reasonWidth(count: number) {
 }
 .tsc-checklist,
 .tsc-attempts,
-.tsc-reasons {
+.tsc-reasons,
+.tsc-battles {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 .tsc-checklist li + li,
-.tsc-attempts li + li {
+.tsc-attempts li + li,
+.tsc-battles li + li {
   border-top: 1px solid color-mix(in srgb, var(--home-card-border) 70%, transparent);
+}
+.tsc-section__link,
+.tsc-empty a {
+  color: var(--highlight);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.tsc-battles__link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.tsc-battles__link:hover .tsc-battles__name {
+  color: var(--highlight);
+}
+.tsc-battles__link svg {
+  color: var(--muted);
+}
+.tsc-battles__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color var(--motion-fast) var(--motion-out);
+}
+.tsc-battles__meta {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.tsc-battles__score {
+  flex: none;
+  color: var(--highlight);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.tsc-battle-summary {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.55;
 }
 .tsc-checklist__link {
   display: flex;
@@ -562,7 +647,8 @@ function reasonWidth(count: number) {
 @media (prefers-reduced-motion: reduce) {
   .summary-card__expand,
   .summary-card__expand svg,
-  .tsc-checklist__name {
+  .tsc-checklist__name,
+  .tsc-battles__name {
     transition: none;
   }
 }

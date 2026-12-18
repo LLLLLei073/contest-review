@@ -1,649 +1,1023 @@
-import { test } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Store } from '../server/store';
-import { buildApp } from '../server/app';
-import { BattleService, allBattleRewards } from '../shared/battle-service';
-import { mapTheme, parseThemeAi, themeMapping } from '../shared/battle-theme';
-import { battleFacts, savedSummary } from '../shared/battle-summary';
-import { PlanningService } from '../shared/planning-service';
-import { DEFAULT_BKT, updateKnowledge } from '../shared/knowledge-tracing';
-import { TrainingService } from '../shared/training-service';
-import { validateBattle, type BattleSession } from '../shared/battle-domain';
-import type { CFSubmission } from '../shared/domain';
-import { buildLearningPath } from '../shared/learning-path';
-import { knowledgeCards } from '../shared/knowledge';
-import { buildInsights } from '../shared/insights';
-import { monthlyReport } from '../shared/monthly-report';
+import { readFileSync } from 'node:fs';
+import { Store } from '../server/store.js';
+import { buildApp } from '../server/app.js';
+import { AgentService } from '../shared/agent-service.js';
+import { BattleService, allBattleRewards } from '../shared/battle-service.js';
+import {
+  battleTheme,
+  validateChallengeBattle,
+  type BattleChallengeSession,
+  type BattleSession,
+  type BattleStored,
+} from '../shared/battle-domain.js';
+import { battleFacts } from '../shared/battle-summary.js';
+import { buildHomeOverview } from '../shared/home-overview.js';
+import { buildInsights } from '../shared/insights.js';
+import { monthlyReport } from '../shared/monthly-report.js';
+import type { Attempt } from '../shared/domain.js';
+import type { AgentRecord, AgentEvent } from '../shared/agent-domain.js';
+import type { FetchLike } from '../shared/ai-review.js';
+import { localDay } from '../shared/core-store.js';
+import { NOW, TODAY, seededStore, stableBackup, sub } from './plan-fixture.js';
 
-function fixture() {
-  const store = new Store(':memory:');
-  store.activate('battle_tester');
-  let now = new Date('2026-10-23T04:00:00Z');
-  store.enrich(
-    'battle_tester',
-    [],
-    [],
-    Array.from({ length: 40 }, (_, i) => ({
-      contestId: 7000 + i,
-      index: 'A',
-      name: 'Battle ' + i,
-      rating: 1100,
-      tags: i < 35 ? ['dp', 'implementation'] : ['math'],
-    })),
-  );
+function battleFixture() {
+  const store = seededStore(NOW);
+  // G 标记为已掌握，使错题候选恰好为 A/C（到期）、D（待复盘）、B/F（复习中）。
+  store.saveReview('kaze', '2500:G', {
+    ...store.review('kaze', '2500:G'),
+    status: 'mastered',
+    nextReview: null,
+  });
+  let now = new Date(NOW.getTime());
   const service = new BattleService(store, () => now);
-  const planner = new PlanningService(store, () => now);
-  const start = () =>
-    service.start({ handle: 'battle_tester', skillId: 'dp', operationId: crypto.randomUUID() });
-  const cmd = (action: string, extra: Record<string, unknown> = {}) => {
-    const s = service.state().session!;
-    return service.command(s.id, {
-      handle: 'battle_tester',
-      revision: s.revision,
+  const advance = (seconds: number) => {
+    now = new Date(now.getTime() + seconds * 1000);
+  };
+  const command = (id: string, action: 'answer' | 'end' | 'timer', extra: Record<string, unknown> = {}) => {
+    const current = service.state(id).session!;
+    return service.command(id, {
+      handle: current.handle,
       operationId: crypto.randomUUID(),
+      revision: current.revision,
       action,
       ...extra,
     });
   };
-  let subId = 100;
-  const accept = (overrides: Partial<CFSubmission> = {}) => {
-    const item = service.state().session!.items.find((i) => i.outcome === 'current')!;
-    now = new Date(now.getTime() + 60000);
-    const submission: CFSubmission = {
-      id: subId++,
-      contestId: item.problem.contestId,
-      creationTimeSeconds: now.getTime() / 1000,
-      problem: { ...item.problem, rating: item.problem.rating! },
-      verdict: 'OK',
-      programmingLanguage: 'GNU C++20',
-      author: { participantType: 'PRACTICE', members: [{ handle: 'battle_tester' }] },
-      ...overrides,
-    };
-    store.ingest('battle_tester', [submission]);
-    cmd('sync');
-    return item;
-  };
-  const evaluate = (id: string, result = 'independent') => cmd('evaluate', { itemId: id, result });
-  return {
-    store,
-    service,
-    planner,
-    start,
-    cmd,
-    accept,
-    evaluate,
-    advance: (ms: number) => {
-      now = new Date(now.getTime() + ms);
-    },
-  };
-}
-test('battle selects same skill without submitted, ignored or today tasks and resumes persisted current task', () => {
-  const f = fixture();
-  try {
-    const day = f.store.combinedTrainingDay(new Date('2026-10-23T04:00:00Z'));
-    const s = f.start().session!;
-    assert(s.items[0].problem.tags.includes('dp'));
-    assert(![...day.newProblems, ...day.review].some((p) => p.key === s.items[0].problem.key));
-    assert.equal(new BattleService(f.store).state().session!.items[0].id, s.items[0].id);
-    assert.throws(() => f.start(), /结束当前连战/);
-    const first = s.items[0];
-    f.cmd('skip');
-    assert.notEqual(f.service.state().session!.items.at(-1)!.problem.key, first.problem.key);
-    f.cmd('pause');
-    assert.throws(() => f.cmd('skip'), /继续连战/);
-    f.accept();
-    assert.equal(f.service.state().session!.items.at(-1)!.outcome, 'current');
-    f.cmd('resume');
-    assert.equal(f.service.state().session!.items.at(-2)!.outcome, 'accepted');
-  } finally {
-    f.store.close();
-  }
-});
-test('only new personal AC advances; stale revisions and repeated operation IDs never double advance', () => {
-  const f = fixture();
-  try {
-    const s = f.start().session!;
-    f.accept({ creationTimeSeconds: Date.parse('2026-10-22T04:00:00Z') / 1000 });
-    f.accept({ author: { participantType: 'PRACTICE', teamId: 7, members: [{ handle: 'battle_tester' }] } });
-    f.accept({ author: { participantType: 'PRACTICE', members: [{ handle: 'someone_else' }] } });
-    f.accept({ verdict: 'WRONG_ANSWER' });
-    assert.equal(f.service.state().session!.items.length, 1);
-    const before = f.service.state().session!;
-    const input = {
-      handle: before.handle,
-      revision: before.revision,
+  const create = (input: Record<string, unknown> = {}) =>
+    service.create({
       operationId: crypto.randomUUID(),
-      action: 'skip',
-    };
-    f.service.command(s.id, input);
-    f.service.command(s.id, input);
-    assert.equal(f.service.state().session!.items.length, 2);
+      count: 3,
+      includeNew: false,
+      timerEnabled: true,
+      ...input,
+    });
+  return { store, service, advance, create, command };
+}
+
+test('battle preview ranks due → pending → review → new, stays read-only and explains empty states', () => {
+  const f = battleFixture();
+  try {
+    const s = f.store;
+    const before = stableBackup(s);
+    const preview = f.service.preview({ count: 5, includeNew: false });
+    assert.equal(stableBackup(s), before, '选局预览必须全程只读');
+    assert.equal(preview.hasOwner, true);
+    assert.equal(preview.owner, 'kaze');
+    assert.equal(preview.ownerLabel, 'kaze · Codeforces');
+    assert.equal(preview.platform, 'cf');
+    assert.deepEqual(
+      preview.selected.map((p) => p.key),
+      ['2500:A', '2500:C', '2500:D', '2500:B', '2500:F'],
+    );
+    assert.deepEqual(
+      preview.selected.map((p) => p.origin),
+      ['due', 'due', 'pending', 'review', 'review'],
+    );
+    assert.deepEqual(preview.groups, { due: 2, pending: 1, review: 2, new: 0 });
+    assert.equal(preview.available, 5);
+    assert.equal(preview.shortage, null);
+    assert.equal(preview.emptyReason, null);
+    assert.equal(preview.message, null);
+    assert.equal(preview.config.theme, '综合连战');
+    assert.equal(preview.selected[0].detailHref, '/problems/2500%3AA');
+    assert.equal(
+      preview.selected[0].assistantHref,
+      '/problems/2500%3AA?view=assistant&tool=hints',
+    );
+
+    // 题量不足给出 shortage；开启「补充今日新知」时从只读题单候选里补新题。
+    const short = f.service.preview({ count: 10, includeNew: false });
+    assert.equal(short.selected.length, 5);
+    assert.match(short.shortage ?? '', /可用题目只有 5 题（请求 10 题）/);
+    const withNew = f.service.preview({ count: 6, includeNew: true });
+    assert.deepEqual(
+      withNew.selected.map((p) => p.origin),
+      ['due', 'due', 'pending', 'review', 'review', 'new'],
+    );
+    assert.equal(withNew.selected[5].key, '2141:A');
+    assert.equal(withNew.groups.new, 8);
+    assert.equal(withNew.shortage, null);
+    assert.equal(withNew.selected[5].reviewStatus, null);
+
+    // 领域与标签筛选：别名归一、标签命中与无匹配提示。
+    const math = f.service.preview({ count: 5, includeNew: false, domain: '数学' });
+    assert.equal(math.selected.length, 5);
+    assert.equal(math.config.domain, '数学');
+    assert.equal(math.config.theme, '数学');
+    const graph = f.service.preview({ count: 5, includeNew: false, domain: '图论' });
+    assert.equal(graph.selected.length, 0);
+    assert.equal(graph.config.domain, '图与树');
+    assert.equal(graph.emptyReason, 'filtered');
+    assert.match(graph.message ?? '', /当前筛选下没有可用题目/);
+    const mathTag = f.service.preview({ count: 5, includeNew: false, tag: '数学' });
+    assert.equal(mathTag.selected.length, 5);
+    assert.equal(mathTag.config.theme, '数学');
+    const rawTag = f.service.preview({ count: 5, includeNew: false, tag: 'math' });
+    assert.equal(rawTag.selected.length, 5);
+
+    // 状态与筛选选项：查询串按同一 schema 生效；不存在的场次明确报错。
+    const state = f.service.state();
+    assert.equal(state.session, null);
+    assert.equal(state.activeId, null);
+    assert.deepEqual(state.history, []);
+    assert.deepEqual(state.filterOptions.counts, [3, 5, 10]);
+    assert.ok(state.filterOptions.domains.includes('数学'));
+    assert.ok(state.filterOptions.tags.includes('math'));
+    assert.equal(state.hints.accounts, '/settings?view=accounts');
+    assert.equal(state.hints.problems, '/problems');
+    const queried = f.service.state('', {
+      count: '3',
+      domain: '数学',
+      tag: '',
+      includeNew: 'false',
+      timerEnabled: '0',
+    });
+    assert.equal(queried.preview.config.count, 3);
+    assert.equal(queried.preview.config.domain, '数学');
+    assert.equal(queried.preview.config.tag, null);
+    assert.equal(queried.preview.config.includeNew, false);
+    assert.equal(queried.preview.config.timerEnabled, false);
+    assert.equal(queried.preview.selected.length, 3);
+    assert.throws(() => f.service.state(crypto.randomUUID()), /连战不存在/);
+
+    // 未绑定账号与空题库分别给出可执行的获取路径。
+    const empty = new Store(':memory:');
+    try {
+      const noOwner = new BattleService(empty, () => NOW);
+      const noOwnerPreview = noOwner.preview();
+      assert.equal(noOwnerPreview.hasOwner, false);
+      assert.equal(noOwnerPreview.owner, null);
+      assert.equal(noOwnerPreview.emptyReason, 'no_owner');
+      assert.match(noOwnerPreview.message ?? '', /请先绑定账号/);
+      assert.equal(noOwnerPreview.hints.accounts, '/settings?view=accounts');
+      assert.throws(
+        () => noOwner.create({ operationId: crypto.randomUUID(), count: 3 }),
+        /请先绑定账号/,
+      );
+      assert.equal(noOwner.state().hasOwner, false);
+      assert.equal(noOwner.state().preview.emptyReason, 'no_owner');
+
+      empty.activate('solo');
+      const noProblem = noOwner.preview();
+      assert.equal(noProblem.hasOwner, true);
+      assert.equal(noProblem.emptyReason, 'no_problem');
+      assert.match(noProblem.message ?? '', /当前没有可用题目/);
+      assert.equal(noProblem.hints.sync, '/settings?view=sync');
+      assert.equal(noProblem.hints.today, '/today');
+    } finally {
+      empty.close();
+    }
+  } finally {
+    f.store.close();
+  }
+});
+
+test('starting a battle validates input, is idempotent, replaces earlier active sessions and survives backup', () => {
+  const f = battleFixture();
+  try {
+    assert.throws(() => f.service.create({ count: 3 }));
+    assert.throws(() => f.service.create({ operationId: crypto.randomUUID(), count: 11 }));
     assert.throws(
-      () => f.service.command(s.id, { ...input, operationId: crypto.randomUUID() }),
-      /进度已变化/,
+      () => f.create({ domain: '量子力学' }),
+      /未识别的训练领域/,
     );
-    f.store.activate('another');
     assert.throws(
-      () => f.service.command(s.id, { ...input, operationId: crypto.randomUUID() }),
-      /账号已变化/,
+      () => f.create({ tag: 'geometry' }),
+      /当前筛选下没有可用题目/,
     );
-  } finally {
-    f.store.close();
-  }
-});
-test('ordered pending evaluations, multiplier cap, corrections and both mastery computations', () => {
-  const f = fixture();
-  try {
-    f.start();
-    const first = f.accept(),
-      second = f.accept();
-    f.evaluate(second.id);
-    assert.equal(allBattleRewards(f.store, 'battle_tester').length, 0);
-    f.evaluate(first.id);
-    assert.deepEqual(
-      allBattleRewards(f.store, 'battle_tester').map((r) => r.multiplier),
-      [1.1, 1.2],
-    );
-    for (let i = 0; i < 4; i++) f.evaluate(f.accept().id);
-    const rewards = allBattleRewards(f.store, 'battle_tester');
-    assert.deepEqual(
-      rewards.map((r) => r.multiplier),
-      [1.1, 1.2, 1.3, 1.4, 1.5, 1.5],
-    );
-    assert.equal(
-      f.store.statistics('battle_tester').mastery.find((m) => m.name === '动态规划')!.score,
-      Math.round((rewards.reduce((n, r) => n + r.score, 0) + 150) / 9),
-    );
-    assert.equal(
-      f.store.statistics('battle_tester').mastery.find((m) => m.name === '实现与模拟')!.score,
-      Math.round((70 * 6 + 150) / 9),
-    );
-    const tracing = f.planner.tracing();
-    let expected = DEFAULT_BKT.initial;
-    for (const r of rewards)
-      expected = updateKnowledge(expected, true, { ...DEFAULT_BKT, learn: DEFAULT_BKT.learn * r.multiplier });
-    assert.equal(tracing.states.find((s) => s.skillId === 'dp')!.probability, expected);
-    assert.equal(tracing.states.find((s) => s.skillId === 'dp')!.independentProblems, 6);
-    f.evaluate(first.id, 'hint');
-    assert.deepEqual(
-      allBattleRewards(f.store, 'battle_tester').map((r) => r.multiplier),
-      [1, 1.1, 1.2, 1.3, 1.4, 1.5],
-    );
-    assert.equal(f.planner.tracing().states.find((s) => s.skillId === 'dp')!.independentProblems, 5);
-    f.cmd('skip');
-    f.evaluate(f.accept().id);
-    assert.equal(allBattleRewards(f.store, 'battle_tester').at(-1)!.multiplier, 1.1);
-    f.cmd('fail');
-    f.evaluate(f.accept().id);
-    assert.equal(allBattleRewards(f.store, 'battle_tester').at(-1)!.multiplier, 1.1);
-  } finally {
-    f.store.close();
-  }
-});
-test('battle deduplicates ordinary evaluations and preserves three distinct problem prerequisite rule', () => {
-  const f = fixture();
-  try {
-    f.start();
-    const item = f.accept();
-    f.evaluate(item.id);
-    const reward = allBattleRewards(f.store, 'battle_tester')[0];
-    f.store.put('attempts', 'battle_tester', 'ordinary', {
-      id: 'ordinary',
-      problemKey: item.problem.key,
-      result: 'independent',
-      minutes: 20,
-      note: '',
-      createdAt: reward.evaluatedAt,
-    });
-    assert.equal(f.planner.observations().filter((o) => o.problemKey === item.problem.key).length, 1);
-    const path = buildLearningPath(knowledgeCards, ['dp'], f.planner.tracing().states);
-    assert.equal(path.nodes.find((n) => n.id === 'dp')!.verified, false);
-    f.evaluate(f.accept().id);
-    f.evaluate(f.accept().id);
-    assert.equal(
-      buildLearningPath(knowledgeCards, ['dp'], f.planner.tracing().states).nodes.find((n) => n.id === 'dp')!
-        .verified,
-      true,
-    );
-    f.store.put('attempts', 'battle_tester', 'ordinary', {
-      id: 'ordinary',
-      problemKey: item.problem.key,
-      result: 'hint',
-      minutes: 20,
-      note: '',
-      createdAt: reward.evaluatedAt,
-    });
-    assert.equal(f.planner.tracing().states.find((s) => s.skillId === 'dp')!.independentProblems, 2);
-  } finally {
-    f.store.close();
-  }
-});
-test('exhaustion pauses without switching skill; difficulty and explicit resume recover', () => {
-  const f = fixture();
-  try {
-    f.start();
-    f.cmd('difficulty', { minimum: 1900, maximum: 2000 });
-    f.cmd('skip');
-    assert.equal(f.service.state().session!.exhausted, true);
-    assert.equal(f.service.state().session!.status, 'paused');
-    f.cmd('difficulty', { minimum: 1000, maximum: 1300 });
-    f.cmd('resume');
-    assert.equal(f.service.state().session!.status, 'active');
-    assert.equal(f.service.state().session!.items.at(-1)!.outcome, 'current');
-  } finally {
-    f.store.close();
-  }
-});
-test('system hint evidence overrides an independent claim, and ignored problems do not unlock learning paths', () => {
-  const f = fixture();
-  try {
-    f.start();
-    const item = f.accept();
-    f.store.externalPut('learning-source:battle_tester', 'known-hint', {
-      id: 'known-hint',
-      kind: 'hint',
-      problemKey: item.problem.key,
-      createdAt: item.issuedAt,
-    });
-    f.evaluate(item.id);
-    assert.equal(f.service.state().session!.items[0].evaluation, 'hint');
-    assert.equal(allBattleRewards(f.store, 'battle_tester')[0].multiplier, 1);
-    assert.equal(f.planner.tracing().states.find((s) => s.skillId === 'dp')!.independentProblems, 0);
-    const second = f.accept();
-    f.evaluate(second.id);
-    const review = f.store.review('battle_tester', second.problem.key);
-    f.store.put('reviews', 'battle_tester', second.problem.key, { ...review, ignored: true });
-    assert.equal(f.planner.tracing().states.find((s) => s.skillId === 'dp')!.independentProblems, 0);
-  } finally {
-    f.store.close();
-  }
-});
-test('an asynchronous sync cannot write into a restored data epoch or advance a paused session', async () => {
-  const f = fixture();
-  try {
-    f.start();
-    const before = f.service.state().session!;
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const cf = {
-      async call<T>() {
-        await gate;
-        return [] as T;
-      },
+
+    const input = {
+      operationId: crypto.randomUUID(),
+      count: 3,
+      domain: '数学',
+      includeNew: false,
+      timerEnabled: false,
+      origin: 'manual',
     };
-    const training = new TrainingService(f.store, cf);
-    const pending = f.service.route(
-      before.id,
-      'POST',
-      { handle: before.handle, revision: before.revision, operationId: crypto.randomUUID(), action: 'sync' },
-      training,
-      cf,
-      () => false,
+    const first = f.service.create(input);
+    const session = first.session!;
+    assert.equal(session.theme, '数学');
+    assert.equal(session.domain, '数学');
+    assert.equal(session.status, 'active');
+    assert.equal(session.origin, 'manual');
+    assert.equal(session.revision, 0);
+    assert.equal(session.requestedCount, 3);
+    assert.equal(session.timerEnabled, false);
+    assert.equal(session.includeNew, false);
+    assert.equal(session.answeredCount, 0);
+    assert.deepEqual(
+      session.items.map((item) => item.problem.key),
+      ['2500:A', '2500:C', '2500:D'],
     );
-    f.store.restore(f.store.backup());
-    release();
-    await assert.rejects(pending, /数据已变化/);
-    assert.deepEqual(f.service.state().session, before);
-    assert.equal(f.store.get('training_meta', 'battle_tester', 'recent'), undefined);
-  } finally {
-    f.store.close();
-  }
-});
-test('v12 backup restores battle rewards and rejects missing evidence, duplicate active rounds and malformed items atomically', () => {
-  const f = fixture();
-  const restored = new Store(':memory:');
-  try {
-    f.start();
-    f.evaluate(f.accept().id);
+    assert.deepEqual(
+      session.items.map((item) => item.origin),
+      ['due', 'due', 'pending'],
+    );
+    assert.equal(session.items[0].isCurrent, true);
+    assert.equal(session.items[1].isCurrent, false);
+    assert.equal(session.handleLabel, 'kaze · Codeforces');
+
+    const raw = f.store.externalGet<BattleChallengeSession>('battle:kaze', session.id)!;
+    assert.equal(raw.ruleVersion, 'battle-2');
+    assert.equal(raw.handle, 'kaze');
+    assert.equal(raw.origin, 'manual');
+    validateChallengeBattle(raw);
+
+    // 同一 operationId 重放不会创建第二场。
+    const replay = f.service.create(input);
+    assert.equal(replay.session!.id, session.id);
+    assert.equal(f.service.records().length, 1);
+    assert.equal(f.service.state().activeId, session.id);
+
+    // 新开一局自动结束旧场次，且只有一场进行中。
+    f.advance(1);
+    const second = f.create({ count: 3, domain: '数学' });
+    const secondId = second.session!.id;
+    assert.notEqual(secondId, session.id);
+    assert.equal(second.session!.status, 'active');
+    assert.equal(second.session!.revision, 0);
+    const old = f.service.state(session.id).session!;
+    assert.equal(old.status, 'ended');
+    assert.equal(old.endedAt, new Date(NOW.getTime() + 1000).toISOString());
+    assert.equal(old.revision, 1);
+    const history = f.service.state().history;
+    assert.equal(history.length, 2);
+    assert.equal(history[0].id, secondId);
+    assert.equal(history[1].id, session.id);
+    assert.equal(history[1].status, 'ended');
+    assert.equal(f.service.state().activeId, secondId);
+
     const backup = f.store.backup();
     assert.equal(backup.version, 13);
-    restored.restore(backup);
-    assert.deepEqual(allBattleRewards(restored, 'battle_tester'), allBattleRewards(f.store, 'battle_tester'));
-    const bad = structuredClone(backup);
-    bad.tables.submissions = [];
-    assert.throws(() => restored.restore(bad), /AC 证据/);
-    assert.equal(new BattleService(restored).state().session!.id, f.service.state().session!.id);
-    const double = structuredClone(backup);
-    const row = double.external!.find((r) => r.namespace.startsWith('battle:'))!;
-    const copy = structuredClone(row);
-    copy.key = crypto.randomUUID();
-    (copy.value as BattleSession).id = copy.key;
-    double.external!.push(copy);
-    assert.throws(() => restored.restore(double), /一个进行中/);
-    const s = structuredClone(f.service.state().session!);
-    s.items.push(structuredClone(s.items[0]));
-    assert.throws(() => validateBattle(s, f.store.all('submissions', 'battle_tester')));
-    for (let version = 1; version <= 11; version++) {
-      const legacy = structuredClone(backup);
-      legacy.version = version;
-      legacy.external = legacy.external!.filter((r) => !r.namespace.startsWith('battle:'));
-      restored.restore(legacy);
-      assert.equal(new BattleService(restored).state().session, null);
+    const restored = new Store(':memory:');
+    try {
+      restored.restore(structuredClone(backup));
+      assert.equal(restored.active(), 'kaze');
+      assert.equal(new BattleService(restored).state().session!.id, secondId);
+      assert.equal(
+        restored.externalGet<BattleStored>('battle:kaze', session.id)?.status,
+        'ended',
+      );
+    } finally {
+      restored.close();
     }
   } finally {
     f.store.close();
-    restored.close();
   }
 });
-test('sync failures preserve current task, polling shares requests and enforces a 30 second cooldown', async () => {
-  const f = fixture();
+
+test('answers feed back into reviews and attempts, guard stale revisions and account switches', () => {
+  const f = battleFixture();
   try {
-    f.start();
-    const before = f.service.state().session!;
-    let calls = 0;
-    const cf = {
-      async call<T>() {
-        calls++;
-        await new Promise((r) => setTimeout(r, 10));
-        return [] as T;
-      },
+    const created = f.create();
+    const id = created.session!.id;
+    const [itemA, itemC, itemD] = created.session!.items;
+    assert.equal(itemA.problem.key, '2500:A');
+    assert.equal(itemC.problem.key, '2500:C');
+    assert.equal(itemD.problem.key, '2500:D');
+
+    // 第一题独立做对：推进 3 天、写入重做记录、计 100 分。
+    f.advance(90);
+    const answerA = {
+      handle: 'kaze',
+      operationId: crypto.randomUUID(),
+      revision: 0,
+      action: 'answer',
+      itemId: itemA.id,
+      result: 'independent',
+      reason: '独立作答不应保留错因',
     };
-    const training = new TrainingService(f.store, cf);
-    await Promise.all([
-      training.recent('battle_tester', false, 30000),
-      training.recent('battle_tester', false, 30000),
-    ]);
-    await training.recent('battle_tester', false, 30000);
-    assert.equal(calls, 1);
-    const broken = {
-      async call<T>(): Promise<T> {
-        throw new Error('offline');
-      },
-    };
-    f.store.put('training_meta', 'battle_tester', 'recent', { recentCheckedAt: null });
-    await assert.rejects(
-      f.service.route(
-        before.id,
-        'POST',
-        {
-          handle: before.handle,
-          revision: before.revision,
-          operationId: crypto.randomUUID(),
-          action: 'sync',
-        },
-        new TrainingService(f.store, broken),
-        broken,
-        () => false,
-      ),
-      /offline/,
+    const r1 = f.service.command(id, answerA);
+    const at1 = new Date(NOW.getTime() + 90000);
+    assert.equal(r1.answeredItemId, itemA.id);
+    const s1 = r1.session!;
+    assert.equal(s1.answeredCount, 1);
+    assert.equal(s1.score, 100);
+    assert.equal(s1.maxStreak, 1);
+    assert.equal(s1.accuracy, 100);
+    assert.equal(s1.stats.currentStreak, 1);
+    const a1 = s1.items[0];
+    assert.equal(a1.result, 'independent');
+    assert.equal(a1.resultLabel, '独立做对');
+    assert.equal(a1.reason, null);
+    assert.equal(a1.elapsedSeconds, 90);
+    assert.equal(a1.answeredAt, at1.toISOString());
+    assert.equal(a1.isCurrent, false);
+    assert.match(a1.feedback!.summary, /独立做对，已推进复习计划：阶段 1\/5，下次复习 2026-12-20/);
+    assert.equal(
+      a1.feedback!.nextReview,
+      new Date(at1.getTime() + 3 * 86400000).toISOString(),
     );
-    assert.deepEqual(f.service.state().session, before);
+    assert.equal(s1.items[1].isCurrent, true);
+    const reviewA = f.store.review('kaze', '2500:A');
+    assert.equal(reviewA.status, 'reviewing');
+    assert.equal(reviewA.stage, 1);
+    assert.equal(reviewA.nextReview, new Date(at1.getTime() + 3 * 86400000).toISOString());
+    assert.equal(reviewA.firstRedoAt, at1.toISOString());
+    assert.equal(reviewA.lastEvaluatedDay, localDay(at1));
+    const attempts1 = f.store.all<Attempt>('attempts', 'kaze');
+    assert.equal(attempts1.length, 1);
+    assert.equal(attempts1[0].problemKey, '2500:A');
+    assert.equal(attempts1[0].result, 'independent');
+    assert.equal(attempts1[0].minutes, 1.5);
+    assert.equal(attempts1[0].note, '连战作答');
+
+    // 同一 operationId 重放不会重复推进或追加记录。
+    const replay = f.service.command(id, answerA);
+    assert.equal(replay.answeredItemId, undefined);
+    assert.equal(replay.session!.revision, 1);
+    assert.equal(replay.session!.items[0].answeredAt, at1.toISOString());
+    assert.equal(f.store.all('attempts', 'kaze').length, 1);
+
+    // 旧 revision 被拒绝，要求刷新。
+    assert.throws(
+      () =>
+        f.service.command(id, {
+          handle: 'kaze',
+          operationId: crypto.randomUUID(),
+          revision: 0,
+          action: 'answer',
+          itemId: itemC.id,
+          result: 'independent',
+        }),
+      /连战进度已变化/,
+    );
+
+    // 第二题借助提示：保持阶段、+1 天、记错因并保存错因快照。
+    f.advance(60);
+    const r2 = f.command(id, 'answer', {
+      itemId: itemC.id,
+      result: 'hint',
+      reason: '边界遗漏',
+    });
+    const at2 = new Date(NOW.getTime() + 150000);
+    const s2 = r2.session!;
+    assert.equal(r2.answeredItemId, itemC.id);
+    assert.equal(s2.score, 150);
+    assert.equal(s2.accuracy, 100);
+    assert.equal(s2.maxStreak, 1);
+    assert.equal(s2.stats.currentStreak, 0);
+    const c2 = s2.items[1];
+    assert.equal(c2.result, 'hint');
+    assert.equal(c2.reason, '边界遗漏');
+    assert.equal(c2.elapsedSeconds, 60);
+    assert.match(c2.feedback!.summary, /借助提示完成，已回流错题本：阶段 0\/5，下次复习 2026-12-18/);
+    const reviewC = f.store.review('kaze', '2500:C');
+    assert.equal(reviewC.stage, 0);
+    assert.equal(reviewC.status, 'reviewing');
+    assert.deepEqual(reviewC.reasons, ['边界遗漏']);
+    assert.equal(reviewC.nextReview, new Date(at2.getTime() + 86400000).toISOString());
+    assert.equal(reviewC.lastEvaluatedDay, localDay(at2));
+    const snapshots = f.store.externalAll<{ problemKey: string; reasons: string[] }>('reason:kaze');
+    assert.equal(snapshots.length, 1);
+    assert.equal(snapshots[0].problemKey, '2500:C');
+    assert.deepEqual(snapshots[0].reasons, ['边界遗漏']);
+    assert.equal(f.store.all('attempts', 'kaze').length, 2);
+
+    // 第三题没做出来：自动结束，复习阶段重置，统计与时长正确。
+    f.advance(30);
+    const r3 = f.command(id, 'answer', {
+      itemId: itemD.id,
+      result: 'failed',
+      reason: '思路缺失',
+    });
+    const at3 = new Date(NOW.getTime() + 180000);
+    assert.equal(r3.answeredItemId, itemD.id);
+    const s3 = r3.session!;
+    assert.equal(s3.status, 'ended');
+    assert.equal(s3.endedAt, at3.toISOString());
+    assert.equal(s3.answeredCount, 3);
+    assert.equal(s3.independent, 1);
+    assert.equal(s3.hint, 1);
+    assert.equal(s3.failed, 1);
+    assert.equal(s3.unanswered, 0);
+    assert.equal(s3.accuracy, 67);
+    assert.equal(s3.score, 150);
+    assert.equal(s3.maxStreak, 1);
+    assert.equal(s3.durationSeconds, 180);
+    assert.equal(s3.durationMinutes, 3);
+    assert.equal(s3.stats.averageSeconds, 60);
+    assert.ok(s3.items.every((item) => item.result !== null && item.isCurrent === false));
+    const d3 = s3.items[2];
+    assert.equal(d3.result, 'failed');
+    assert.equal(d3.elapsedSeconds, 30);
+    assert.match(d3.feedback!.summary, /没做出来，已回流错题本：复习阶段重置为 0/);
+    const reviewD = f.store.review('kaze', '2500:D');
+    assert.equal(reviewD.status, 'reviewing');
+    assert.equal(reviewD.stage, 0);
+    assert.deepEqual(reviewD.reasons, ['思路缺失']);
+    assert.equal(reviewD.firstReflectionRequired, true);
+    assert.equal(reviewD.nextReview, new Date(at3.getTime() + 86400000).toISOString());
+    const attempts3 = f.store.all<Attempt>('attempts', 'kaze');
+    assert.equal(attempts3.length, 3);
+    const attemptD = attempts3.find((a) => a.problemKey === '2500:D')!;
+    assert.equal(attemptD.result, 'failed');
+    assert.equal(attemptD.minutes, 0.5);
+    assert.equal(attemptD.note, '连战作答 · 思路缺失');
+
+    const raw = f.store.externalGet<BattleChallengeSession>('battle:kaze', id)!;
+    validateChallengeBattle(raw);
+
+    // 结束后任何操作都被拒绝。
+    assert.throws(
+      () => f.command(id, 'answer', { itemId: itemD.id, result: 'independent' }),
+      /这轮连战已结束/,
+    );
+    assert.throws(() => f.command(id, 'end'), /这轮连战已结束/);
+    assert.throws(() => f.command(id, 'timer', { timerEnabled: false }), /这轮连战已结束/);
+
+    // 备份可恢复且恢复后数据一致。
+    const backup = f.store.backup();
+    assert.equal(backup.version, 13);
+    const restored = new Store(':memory:');
+    try {
+      restored.restore(structuredClone(backup));
+      const restoredService = new BattleService(restored, () => at3);
+      const restoredSession = restoredService.state(id).session!;
+      assert.equal(restoredSession.status, 'ended');
+      assert.equal(restoredSession.score, 150);
+      assert.equal(restored.review('kaze', '2500:A').stage, 1);
+      assert.equal(restored.all('attempts', 'kaze').length, 3);
+    } finally {
+      restored.close();
+    }
+
+    // 账号切换后旧页面提交会被拒绝。
+    f.store.activate('other');
+    assert.throws(
+      () =>
+        f.service.command(id, {
+          handle: 'kaze',
+          operationId: crypto.randomUUID(),
+          revision: 3,
+          action: 'end',
+        }),
+      /连战账号已变化/,
+    );
   } finally {
     f.store.close();
   }
 });
-test('battle HTTP routes are retired while legacy sessions remain restorable', async () => {
-  const f = fixture();
-  const { app } = await buildApp(f.store, {
-    async call<T>() {
-      return [] as T;
-    },
-  });
+
+test('today new items only enter the mistake book when not solved independently, and early end leaves unanswered items untouched', () => {
+  // 今日新知独立做对：只存题目快照与战绩，不进入错题本、不写重做记录。
+  const independent = battleFixture();
   try {
-    for (const [method, url] of [
-      ['GET', '/api/training/battle'],
-      ['GET', '/api/training/battle/records'],
-      ['POST', '/api/training/battle'],
-    ] as const) {
-      const res = await app.inject({
-        headers: { 'x-review-app': '1' },
-        method,
-        url,
-        payload:
-          method === 'POST'
-            ? { handle: 'battle_tester', skillId: 'dp', operationId: crypto.randomUUID() }
-            : undefined,
+    const created = independent.create({ count: 6, includeNew: true });
+    const id = created.session!.id;
+    assert.deepEqual(
+      created.session!.items.map((item) => `${item.problem.key}:${item.origin}`),
+      [
+        '2500:A:due',
+        '2500:C:due',
+        '2500:D:pending',
+        '2500:B:review',
+        '2500:F:review',
+        '2141:A:new',
+      ],
+    );
+    for (const item of created.session!.items.slice(0, 5)) {
+      independent.advance(10);
+      const res = independent.command(id, 'answer', {
+        itemId: item.id,
+        result: 'independent',
       });
-      assert.equal(res.statusCode, 404);
+      assert.equal(res.answeredItemId, item.id);
     }
+    const beforeNew = independent.service.state(id).session!;
+    assert.equal(beforeNew.status, 'active');
+    assert.equal(beforeNew.answeredCount, 5);
+    assert.equal(beforeNew.items[5].isCurrent, true);
+    assert.equal(independent.store.all('attempts', 'kaze').length, 5);
+    assert.equal(independent.store.get('reviews', 'kaze', '2141:A'), undefined);
+
+    independent.advance(10);
+    const done = independent.command(id, 'answer', {
+      itemId: beforeNew.items[5].id,
+      result: 'independent',
+      reason: '独立做对不应记录',
+    });
+    const ended = done.session!;
+    assert.equal(ended.status, 'ended');
+    const newItem = ended.items[5];
+    assert.equal(newItem.result, 'independent');
+    assert.equal(newItem.reason, null);
+    assert.equal(newItem.elapsedSeconds, 10);
+    assert.match(newItem.feedback!.summary, /独立做对，已计入连战战绩；本题未加入错题本/);
+    assert.equal(newItem.feedback!.status, null);
+    assert.equal(independent.store.get('reviews', 'kaze', '2141:A'), undefined);
+    assert.ok(independent.store.get('problems', 'kaze', '2141:A'));
+    assert.equal(
+      independent.store.problems('kaze').some((p) => p.key === '2141:A'),
+      false,
+    );
+    assert.equal(independent.store.all('attempts', 'kaze').length, 5);
+    const backup = independent.store.backup();
+    const restored = new Store(':memory:');
+    try {
+      restored.restore(structuredClone(backup));
+      assert.equal(new BattleService(restored).state(id).session!.status, 'ended');
+    } finally {
+      restored.close();
+    }
+  } finally {
+    independent.store.close();
+  }
+
+  // 今日新知借助提示：回流错题本并写入一条重做记录。
+  const hinted = battleFixture();
+  try {
+    const created = hinted.create({ count: 6, includeNew: true });
+    const id = created.session!.id;
+    for (const item of created.session!.items.slice(0, 5)) {
+      hinted.advance(5);
+      hinted.command(id, 'answer', { itemId: item.id, result: 'hint' });
+    }
+    const beforeNew = hinted.service.state(id).session!;
+    assert.equal(beforeNew.items[5].origin, 'new');
+    hinted.advance(5);
+    const at = new Date(NOW.getTime() + 30000);
+    const done = hinted.command(id, 'answer', {
+      itemId: beforeNew.items[5].id,
+      result: 'hint',
+      reason: '算法不熟',
+    });
+    const ended = done.session!;
+    assert.equal(ended.status, 'ended');
+    const newItem = ended.items[5];
+    assert.equal(newItem.result, 'hint');
+    assert.match(newItem.feedback!.summary, /借助提示完成，已回流错题本/);
+    assert.ok(hinted.store.get('reviews', 'kaze', '2141:A'));
+    const reviewNew = hinted.store.review('kaze', '2141:A');
+    assert.equal(reviewNew.status, 'reviewing');
+    assert.equal(reviewNew.stage, 0);
+    assert.deepEqual(reviewNew.reasons, ['算法不熟']);
+    assert.equal(reviewNew.nextReview, new Date(at.getTime() + 86400000).toISOString());
+    assert.equal(localDay(new Date(reviewNew.nextReview!)), '2026-12-18');
+    assert.equal(hinted.store.problems('kaze').some((p) => p.key === '2141:A'), true);
+    const attempts = hinted.store.all<Attempt>('attempts', 'kaze');
+    assert.equal(attempts.length, 6);
+    const last = attempts.at(-1)!;
+    assert.equal(last.problemKey, '2141:A');
+    assert.equal(last.result, 'hint');
+    assert.equal(last.note, '连战作答 · 算法不熟');
+    const backup = hinted.store.backup();
+    const restored = new Store(':memory:');
+    try {
+      restored.restore(structuredClone(backup));
+      assert.equal(restored.review('kaze', '2141:A').reasons[0], '算法不熟');
+    } finally {
+      restored.close();
+    }
+  } finally {
+    hinted.store.close();
+  }
+
+  // 计时开关与提前结束：未作答保持空，不回流复习与重做记录。
+  const early = battleFixture();
+  try {
+    const created = early.create({ count: 3, includeNew: false });
+    const id = created.session!.id;
+    const items = created.session!.items;
+    const timer = early.command(id, 'timer', { timerEnabled: false });
+    assert.equal(timer.session!.timerEnabled, false);
+    assert.equal(timer.session!.revision, 1);
+
+    early.advance(40);
+    const answered = early.command(id, 'answer', {
+      itemId: items[0].id,
+      result: 'independent',
+    });
+    assert.equal(answered.session!.items[0].elapsedSeconds, 40);
+    assert.equal(answered.session!.revision, 2);
+
+    early.advance(25);
+    const ended = early.command(id, 'end').session!;
+    assert.equal(ended.status, 'ended');
+    assert.equal(ended.endedAt, new Date(NOW.getTime() + 65000).toISOString());
+    assert.equal(ended.revision, 3);
+    assert.equal(ended.answeredCount, 1);
+    assert.equal(ended.unanswered, 2);
+    assert.equal(ended.accuracy, 100);
+    assert.equal(ended.score, 100);
+    for (const item of ended.items.slice(1)) {
+      assert.equal(item.result, null);
+      assert.equal(item.reason, null);
+      assert.equal(item.elapsedSeconds, null);
+      assert.equal(item.answeredAt, null);
+      assert.equal(item.isCurrent, false);
+      assert.equal(item.feedback, null);
+    }
+    assert.equal(early.store.review('kaze', '2500:C').status, 'reviewing');
+    assert.equal(early.store.review('kaze', '2500:C').nextReview, NOW.toISOString());
+    assert.equal(early.store.review('kaze', '2500:D').status, 'pending');
+    assert.equal(early.store.all('attempts', 'kaze').length, 1);
+    assert.throws(
+      () => early.command(id, 'answer', { itemId: items[1].id, result: 'independent' }),
+      /这轮连战已结束/,
+    );
+    const backup = early.store.backup();
+    const restored = new Store(':memory:');
+    try {
+      restored.restore(structuredClone(backup));
+      assert.equal(new BattleService(restored).state(id).session!.status, 'ended');
+    } finally {
+      restored.close();
+    }
+  } finally {
+    early.store.close();
+  }
+});
+
+test('battle completion flows into home summary, insights and monthly report without double counting active sessions', () => {
+  const f = battleFixture();
+  try {
+    const s = f.store;
+    s.combinedTrainingDay(NOW);
+    const baseline = buildHomeOverview(s, NOW);
+    const basePlanned = baseline.card!.planned;
+    assert.equal(baseline.card!.battle.sessions, 0);
+    assert.equal(baseline.card!.battle.answered, 0);
+
+    const created = f.create({ count: 3, includeNew: false });
+    const id = created.session!.id;
+    assert.deepEqual(
+      created.session!.items.map((item) => item.problem.key),
+      ['2500:A', '2500:C', '2500:D'],
+    );
+    f.advance(60);
+    f.command(id, 'answer', {
+      itemId: created.session!.items[0].id,
+      result: 'independent',
+    });
+    f.advance(60);
+    f.command(id, 'answer', {
+      itemId: created.session!.items[1].id,
+      result: 'hint',
+      reason: '边界遗漏',
+    });
+    f.advance(60);
+    f.command(id, 'end');
+
+    const raw = s.externalGet<BattleChallengeSession>('battle:kaze', id)!;
+    assert.equal(raw.status, 'ended');
+    assert.equal(battleTheme(raw), '综合连战');
+    const facts = battleFacts(s, raw);
+    assert.equal(facts.theme, '综合连战');
+    assert.equal(facts.problemCount, 3);
+    assert.equal(facts.accepted, 2);
+    assert.equal(facts.failed, 0);
+    assert.equal(facts.skipped, 1);
+    assert.equal(facts.bestStreak, 1);
+    assert.equal(facts.score, 150);
+    assert.equal(facts.durationMinutes, 3);
+    assert.equal(facts.problems.length, 3);
+    assert.deepEqual(facts.problems.map((p) => p.outcome), ['independent', 'hint', 'skipped']);
+    assert.equal(facts.problems[2].evaluation, null);
+
+    const at = new Date(NOW.getTime() + 300000);
+    const beforeOverview = stableBackup(s);
+    const overview = buildHomeOverview(s, at);
+    assert.equal(stableBackup(s), beforeOverview, '首页总览必须只读');
+    const card = overview.card!;
+    assert.equal(card.battle.sessions, 1);
+    assert.equal(card.battle.questions, 3);
+    assert.equal(card.battle.answered, 2);
+    assert.equal(card.battle.independent, 1);
+    assert.equal(card.battle.hint, 1);
+    assert.equal(card.battle.failed, 0);
+    assert.equal(card.battle.unanswered, 1);
+    assert.equal(card.battle.score, 150);
+    assert.equal(card.battle.maxStreak, 1);
+    assert.equal(card.battle.minutes, 3);
+    assert.equal(card.battle.items.length, 1);
+    assert.deepEqual(card.battle.items[0], {
+      id,
+      theme: '综合连战',
+      answered: 2,
+      questions: 3,
+      score: 150,
+      maxStreak: 1,
+      completed: false,
+    });
+    assert.equal(card.planned, basePlanned + 3);
+    assert.equal(card.completed, card.reviewCompleted + card.newCompleted + 2);
+    const today = overview.week.days.find((day) => day.isToday)!;
+    assert.equal(today.date, TODAY);
+    assert.equal(today.planned, card.planned);
+    assert.equal(today.completed, card.completed);
+    assert.ok(card.preview.includes('连战 1 场，完成 2/3 题，得分 150'));
+    assert.ok(card.subtitle.endsWith('连战 1 场（2/3 题）'));
+    const briefingText = overview.briefing!.paragraphs
+      .map((p) => p.segments.map((seg) => seg.text).join(''))
+      .join('\n');
+    assert.ok(briefingText.includes('含连战 1 场、2/3 题'));
+
+    const insights = buildInsights(s, NOW);
+    assert.equal(insights.battles.total, 1);
+    assert.equal(insights.battles.totalProblems, 3);
+    assert.equal(insights.battles.solvedProblems, 2);
+    assert.equal(insights.battles.totalMinutes, 3);
+    assert.equal(insights.battles.recent[0].id, id);
+    assert.equal(insights.battles.recent[0].theme, '综合连战');
+    assert.equal(insights.battles.recent[0].status, 'ended');
+
+    const report = monthlyReport(s, { month: '2026-12' }, new Date('2026-12-20T00:00:00+08:00'));
+    assert.equal(report.battles.length, 1);
+    assert.equal(report.battles[0].theme, '综合连战');
+    assert.equal(report.battles[0].status, 'ended');
+    assert.equal(report.battles[0].problemCount, 3);
+    assert.equal(report.battles[0].solvedCount, 2);
+    assert.equal(report.battles[0].durationMinutes, 3);
+
+    assert.deepEqual(allBattleRewards(s, 'kaze'), []);
+
+    // 进行中（未结算）的场次不计入首页完成度。
+    f.advance(300);
+    const active = f.create({ count: 3, includeNew: false });
+    assert.equal(active.session!.status, 'active');
+    const afterActive = buildHomeOverview(s, new Date(NOW.getTime() + 360000));
+    assert.equal(afterActive.card!.battle.sessions, 1);
+    assert.equal(afterActive.card!.battle.answered, 2);
+    assert.equal(afterActive.card!.battle.questions, 3);
+  } finally {
+    f.store.close();
+  }
+});
+
+test('agent proposes a battle without writing, then creates and returns the entry after confirmation', async () => {
+  const store = new Store(':memory:');
+  try {
+    store.activate('astra');
+    const now = new Date();
+    store.saveWeeklyGoal({ mode: 'focus', categories: ['图与树'] }, now);
+    store.ingest('astra', [
+      sub(1, 9500, 'A', 'WRONG_ANSWER', '2026-12-16', 1200, ['graphs']),
+      sub(2, 9500, 'B', 'WRONG_ANSWER', '2026-12-16', 1200, ['trees']),
+      sub(3, 9500, 'C', 'WRONG_ANSWER', '2026-12-16', 1200, ['graphs']),
+      sub(4, 9500, 'D', 'WRONG_ANSWER', '2026-12-16', 1200, ['trees']),
+    ]);
+    const due = new Date(now.getTime() - 86400000).toISOString();
+    store.saveReview('astra', '9500:A', {
+      ...store.review('astra', '9500:A'),
+      status: 'reviewing',
+      nextReview: due,
+    });
+    store.saveReview('astra', '9500:B', {
+      ...store.review('astra', '9500:B'),
+      status: 'reviewing',
+      nextReview: due,
+    });
+    store.enrich(
+      'astra',
+      [],
+      [],
+      Array.from({ length: 12 }, (_, i) => ({
+        contestId: 9600 + i,
+        index: 'A',
+        name: `Graph New ${i}`,
+        rating: 1300,
+        tags: ['graphs'],
+      })),
+    );
+    store.externalPut('ai', 'config', {
+      baseUrl: 'https://fixture.invalid/v1',
+      apiKey: 'fixture',
+      model: 'fixture',
+    });
+    const fetchImpl: FetchLike = async (_url, init) => {
+      const body = JSON.parse((init as { body: string }).body);
+      const message =
+        body.messages.at(-1)?.role === 'tool'
+          ? { role: 'assistant', content: '已生成连战方案，等待你确认。' }
+          : {
+              role: 'assistant',
+              content: '',
+              tool_calls: [
+                {
+                  id: 'battle-call',
+                  type: 'function',
+                  function: {
+                    name: 'propose_change',
+                    arguments: JSON.stringify({
+                      action: 'battle',
+                      input: { count: 3, domain: '图论', includeNew: true },
+                    }),
+                  },
+                },
+              ],
+            };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: 'battle-fixture',
+          object: 'chat.completion',
+          created: 1,
+          model: 'fixture',
+          choices: [{ index: 0, finish_reason: 'stop', message }],
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+        }),
+      };
+    };
+    const service = new AgentService(store, fetchImpl);
+    const session = (await service.route('sessions', 'POST', {
+      context: { kind: 'general' },
+    })) as Extract<AgentRecord, { kind: 'session' }>;
+    const events: AgentEvent[] = [];
+    for await (const event of service.run({
+      sessionId: session.id,
+      message: '开一局图论连战',
+      requestId: crypto.randomUUID(),
+    }))
+      events.push(event);
+    assert.equal(events.at(-1)?.type, 'complete');
+
+    const proposal = service
+      .records()
+      .find((record): record is Extract<AgentRecord, { kind: 'proposal' }> => record.kind === 'proposal')!;
+    assert.equal(proposal.action, 'battle');
+    assert.equal(proposal.status, 'pending');
+    assert.equal(store.externalAll('battle:astra').length, 0, '确认前不得写库');
+    assert.match(proposal.preview, /开启连战：图与树 · 3\/3 题/);
+    assert.match(proposal.preview, /到期复习 2、待复盘 2、复习中 0、今日新知 \d+/);
+    const storedInput = proposal.input as { config: Record<string, unknown>; summary: string };
+    assert.equal(storedInput.config.count, 3);
+    assert.equal(storedInput.config.domain, '图与树');
+    assert.equal(storedInput.config.tag, null);
+    assert.equal(storedInput.config.includeNew, true);
+    const before = JSON.parse(proposal.preview) as { 修改前: unknown; 修改后: Record<string, unknown> };
+    assert.equal(before.修改前, null);
+    assert.equal(before.修改后.主题, '图与树');
+    assert.equal(before.修改后.题量, 3);
+    const previewSources = before.修改后.来源 as Record<string, number>;
+    assert.equal(previewSources.到期复习, 2);
+    assert.equal(previewSources.待复盘错题, 2);
+    assert.equal(previewSources.复习中错题, 0);
+    assert.ok(previewSources.今日新知 >= 0);
+    assert.equal((before.修改后.题目 as unknown[]).length, 3);
+
+    const decided = await service.decide({ id: proposal.id, approve: true });
+    assert.equal((decided as { status: string }).status, 'applied');
+    const result = JSON.parse((decided as { result: string }).result) as Record<string, unknown>;
+    assert.equal(result.状态, '已创建');
+    assert.equal(result.主题, '图与树');
+    assert.equal(result.题量, 3);
+    assert.deepEqual(result.来源, { 到期复习: 2, 待复盘错题: 1, 复习中错题: 0, 今日新知: 0 });
+    assert.equal(result.入口, `/battle?session=${String(result.连战编号)}`);
+    const stored = store.externalAll<BattleStored>('battle:astra');
+    assert.equal(stored.length, 1);
+    assert.equal(stored[0].ruleVersion, 'battle-2');
+    assert.equal(stored[0].origin, 'agent');
+    assert.equal(stored[0].status, 'active');
+    assert.equal(stored[0].theme, '图与树');
+    assert.equal(stored[0].items.length, 3);
+    assert.equal(stored[0].id, result.连战编号);
+  } finally {
+    store.close();
+  }
+});
+
+test('legacy battle-1 rows stay readable and are closed when a new battle-2 starts', () => {
+  const legacy = JSON.parse(
+    readFileSync(new URL('./fixtures/legacy-v13-with-branches.json', import.meta.url), 'utf8'),
+  );
+  const legacyId = '87aff36c-599e-4a95-8ab7-9c7caf82550f';
+  const store = new Store(':memory:');
+  try {
+    store.restore(structuredClone(legacy));
+    assert.equal(store.active(), 'design_seed');
+    const before = store.externalGet<BattleSession>('battle:design_seed', legacyId)!;
+    assert.equal(before.status, 'paused');
+    assert.equal(before.skillId, 'dp');
+
+    const service = new BattleService(store, () => NOW);
+    const state = service.create({
+      operationId: crypto.randomUUID(),
+      count: 3,
+      includeNew: false,
+    });
+    const id = state.session!.id;
+    assert.equal(state.session!.origin, 'manual');
+    assert.equal(state.session!.items.length, 3);
+
+    const after = store.externalGet<BattleSession>('battle:design_seed', legacyId)!;
+    assert.equal(after.status, 'ended');
+    assert.equal(after.exhausted, false);
+    assert.equal(after.revision, before.revision + 1);
+    assert.equal(after.operations.length, before.operations.length + 1);
+    const raw = store.externalGet<BattleStored>('battle:design_seed', id)!;
+    assert.equal(raw.ruleVersion, 'battle-2');
+    assert.deepEqual(allBattleRewards(store, 'design_seed'), []);
+
+    const backup = store.backup();
+    assert.equal(backup.version, 13);
+    const keys = backup.external!.map((row) => `${row.namespace}\0${row.key}`);
+    assert.ok(keys.includes(`battle:design_seed\0${legacyId}`));
+    assert.ok(keys.includes(`battle:design_seed\0${id}`));
+    const restored = new Store(':memory:');
+    try {
+      restored.restore(structuredClone(backup));
+      assert.equal(
+        restored.externalGet<{ status: string }>('battle:design_seed', legacyId)?.status,
+        'ended',
+      );
+      assert.equal(new BattleService(restored).state(id).session!.id, id);
+      const again = restored.backup();
+      const againKeys = again.external!.map((row) => `${row.namespace}\0${row.key}`);
+      assert.ok(againKeys.includes(`battle:design_seed\0${legacyId}`));
+      assert.ok(againKeys.includes(`battle:design_seed\0${id}`));
+    } finally {
+      restored.close();
+    }
+  } finally {
+    store.close();
+  }
+});
+
+test('battle HTTP routes share the same state machine and require the local app header', async () => {
+  const store = seededStore(new Date());
+  const { app } = await buildApp(store);
+  try {
+    const headers = { host: '127.0.0.1:3210', 'x-review-app': '1' };
+    const stateResponse = await app.inject({
+      method: 'GET',
+      url: '/api/training/battle?count=3&includeNew=false',
+    });
+    assert.equal(stateResponse.statusCode, 200);
+    const stateBody = stateResponse.json();
+    assert.equal(stateBody.hasOwner, true);
+    assert.equal(stateBody.session, null);
+    assert.equal(stateBody.preview.config.count, 3);
+    assert.equal(stateBody.preview.config.includeNew, false);
+    assert.equal(stateBody.preview.selected.length, 3);
+
+    const previewResponse = await app.inject(
+      '/api/training/battle/preview?count=3&domain=%E6%95%B0%E5%AD%A6',
+    );
+    assert.equal(previewResponse.statusCode, 200);
+    assert.equal(previewResponse.json().config.domain, '数学');
+    assert.equal(previewResponse.json().selected.length, 3);
+
+    const denied = await app.inject({
+      method: 'POST',
+      url: '/api/training/battle',
+      payload: { operationId: crypto.randomUUID(), count: 3, includeNew: false },
+    });
+    assert.equal(denied.statusCode, 403);
+    assert.match(denied.json().error, /缺少本地应用标识/);
+
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/training/battle',
+      headers,
+      payload: {
+        operationId: crypto.randomUUID(),
+        count: 3,
+        includeNew: false,
+        timerEnabled: false,
+      },
+    });
+    assert.equal(created.statusCode, 200);
+    const session = created.json().session;
+    assert.equal(session.items.length, 3);
+    assert.equal(session.timerEnabled, false);
+    assert.equal(session.handleLabel, `${store.active()} · Codeforces`);
+
+    const single = await app.inject(`/api/training/battle/${session.id}?count=3`);
+    assert.equal(single.statusCode, 200);
+    assert.equal(single.json().session.id, session.id);
+
+    const first = session.items[0];
+    const answered = await app.inject({
+      method: 'POST',
+      url: `/api/training/battle/${session.id}`,
+      headers,
+      payload: {
+        handle: session.handle,
+        operationId: crypto.randomUUID(),
+        revision: session.revision,
+        action: 'answer',
+        itemId: first.id,
+        result: 'independent',
+      },
+    });
+    assert.equal(answered.statusCode, 200);
+    assert.equal(answered.json().answeredItemId, first.id);
+    assert.equal(answered.json().session.answeredCount, 1);
+
+    const records = await app.inject('/api/training/battle/records');
+    assert.equal(records.statusCode, 200);
+    assert.equal(records.json().length, 1);
+    assert.equal(records.json()[0].id, session.id);
+
+    const missing = await app.inject('/api/training/battle/not-a-session');
+    assert.equal(missing.statusCode, 400);
+    assert.match(missing.json().error, /连战不存在/);
   } finally {
     await app.close();
-    f.store.close();
-  }
-});
-
-test('custom theme battles map tags via the injected mapper and pick only matching catalog problems', async () => {
-  const store = new Store(':memory:');
-  store.activate('theme_tester');
-  let now = new Date('2026-10-23T04:00:00Z');
-  store.enrich(
-    'theme_tester',
-    [],
-    [],
-    [
-      ...Array.from({ length: 5 }, (_, i) => ({
-        contestId: 7500 + i,
-        index: 'A',
-        name: 'Seg ' + i,
-        rating: 1200,
-        tags: ['segment tree'],
-      })),
-      ...Array.from({ length: 5 }, (_, i) => ({
-        contestId: 7600 + i,
-        index: 'A',
-        name: 'DP ' + i,
-        rating: 1200,
-        tags: ['dp'],
-      })),
-    ],
-  );
-  const service = new BattleService(store, () => now, {
-    themeMapper: async (theme) => {
-      assert.equal(theme, '线段树');
-      return { tags: ['segment tree'], skillId: 'segment-tree' };
-    },
-  });
-  try {
-    const state = await service.startWithTheme({
-      handle: 'theme_tester',
-      theme: '线段树',
-      operationId: crypto.randomUUID(),
-    });
-    const s = state.session!;
-    assert.equal(s.custom?.theme, '线段树');
-    assert.deepEqual(s.custom?.tags, ['segment tree']);
-    assert.equal(s.skillId, 'segment-tree');
-    assert.ok(s.items[0].problem.name.startsWith('Seg'), '应从 segment tree 标签中选题');
-    assert.ok(s.items[0].problem.tags.includes('segment tree'));
-    // 战报行：主题、耗时、题数
-    const row = state.history.at(-1)!;
-    assert.equal(row.theme, '线段树');
-    assert.equal(row.problemCount, 1);
-    assert.ok(Number.isFinite(row.durationMinutes));
-    // 备份往返保留 custom
-    const backup = store.backup();
-    store.restore(backup);
-    assert.equal(store.externalGet<BattleSession>('battle:theme_tester', s.id)?.custom?.theme, '线段树');
     store.close();
-  } catch (e) {
-    store.close();
-    throw e;
-  }
-});
-
-test('battle records expose theme, duration and counts, and summaries persist through backup', async () => {
-  const store = new Store(':memory:');
-  store.activate('record_tester');
-  let now = new Date('2026-10-23T04:00:00Z');
-  store.enrich(
-    'record_tester',
-    [],
-    [],
-    Array.from({ length: 6 }, (_, i) => ({
-      contestId: 7700 + i,
-      index: 'A',
-      name: 'R ' + i,
-      rating: 1100,
-      tags: ['dp'],
-    })),
-  );
-  const aiSummary = {
-    text: '本轮完成了 1 道动态规划题，节奏稳定。',
-    highlights: ['首题独立完成'],
-    advice: ['继续巩固状态设计'],
-  };
-  const service = new BattleService(store, () => now, { summarizer: async () => aiSummary });
-  const start = () =>
-    service.start({ handle: 'record_tester', skillId: 'dp', operationId: crypto.randomUUID() });
-  const cmd = (action: string, extra: Record<string, unknown> = {}) => {
-    const s = service.state().session!;
-    return service.command(s.id, {
-      handle: 'record_tester',
-      revision: s.revision,
-      operationId: crypto.randomUUID(),
-      action,
-      ...extra,
-    });
-  };
-  try {
-    start();
-    now = new Date(now.getTime() + 60000);
-    const item = service.state().session!.items.find((i) => i.outcome === 'current')!;
-    store.ingest('record_tester', [
-      {
-        id: 900,
-        contestId: item.problem.contestId,
-        creationTimeSeconds: now.getTime() / 1000,
-        problem: { ...item.problem, rating: item.problem.rating! },
-        verdict: 'OK',
-        programmingLanguage: 'GNU C++20',
-        author: { participantType: 'PRACTICE', members: [{ handle: 'record_tester' }] },
-      },
-    ]);
-    cmd('sync');
-    cmd('evaluate', { itemId: item.id, result: 'independent' });
-    now = new Date(now.getTime() + 300000);
-    cmd('end');
-    const records = service.records();
-    assert.equal(records.length, 1);
-    const row = records[0];
-    assert.equal(row.theme, '动态规划');
-    assert.equal(row.status, 'ended');
-    // AC 后自动出了下一题：发出 2 题（含未开做的当前题），通过 1 题
-    assert.equal(row.problemCount, 2);
-    assert.equal(row.solvedCount, 1);
-    assert.ok(row.durationMinutes >= 5);
-    assert.ok(!row.summary);
-    // 生成总结 → 持久化 → records 带 summary → 重新生成覆盖
-    const { summary } = await service.summarize(row.id, {
-      handle: 'record_tester',
-      operationId: crypto.randomUUID(),
-    });
-    assert.equal(summary.text, aiSummary.text);
-    assert.equal(savedSummary(store, 'record_tester', row.id)?.text, aiSummary.text);
-    assert.equal(service.records()[0].summary?.text, aiSummary.text);
-    // battleFacts 供 AI 使用
-    const session = store.externalGet<BattleSession>('battle:record_tester', row.id)!;
-    const facts = battleFacts(store, session);
-    assert.equal(facts.theme, '动态规划');
-    assert.equal(facts.accepted, 1);
-    assert.equal(facts.problemCount, 2);
-    assert.equal(facts.bestStreak, 1);
-    // 恢复备份时连战总结一起回来
-    const backup = store.backup();
-    store.restore(backup);
-    assert.equal(savedSummary(store, 'record_tester', row.id)?.text, aiSummary.text);
-    store.close();
-  } catch (e) {
-    store.close();
-    throw e;
-  }
-});
-
-test('theme mapping: local dictionary, AI fallback with vocabulary clamp and readable failures', async () => {
-  const local = themeMapping('线段树进阶');
-  assert.deepEqual(local?.tags, ['segment tree']);
-  assert.equal(local?.skillId, 'segment-tree');
-  assert.equal(themeMapping('不存在的东西 xyzzy')?.tags, undefined);
-  const store = new Store(':memory:');
-  store.activate('mapper_tester');
-  store.externalPut('ai', 'config', { baseUrl: 'https://fixture.invalid/v1', apiKey: 'k', model: 'm' });
-  try {
-    // 未配置 AI 且词典未命中 → 可读错误（这里传入 null completer 模拟未配置）
-    await assert.rejects(
-      () => mapTheme(store, null, '完全陌生的主题'),
-      /无法识别该主题/,
-    );
-    // AI 兜底：返回词表外的标签会被裁剪，非法 skillId 回落到最近知识卡
-    const fakeAi = {
-      complete: async () => JSON.stringify({ tags: ['segment tree', 'nonexistent-tag'], skillId: 'nope' }),
-    };
-    const mapped = await mapTheme(store, fakeAi, '完全陌生的主题');
-    assert.deepEqual(mapped.tags, ['segment tree']);
-    assert.ok(knowledgeCards.some((c) => c.id === mapped.skillId));
-    // parseThemeAi 空标签直接被 schema 拒绝
-    assert.throws(() => parseThemeAi('{"tags":[],"skillId":"dp"}'));
-    store.close();
-  } catch (e) {
-    store.close();
-    throw e;
-  }
-});
-
-test('insights and monthly report include battle records with theme, duration and counts', () => {
-  const store = new Store(':memory:');
-  store.activate('report_tester');
-  let now = new Date('2026-10-23T04:00:00Z');
-  store.enrich(
-    'report_tester',
-    [],
-    [],
-    Array.from({ length: 6 }, (_, i) => ({
-      contestId: 7800 + i,
-      index: 'A',
-      name: 'M ' + i,
-      rating: 1100,
-      tags: ['dp'],
-    })),
-  );
-  const service = new BattleService(store, () => now);
-  const start = () =>
-    service.start({ handle: 'report_tester', skillId: 'dp', operationId: crypto.randomUUID() });
-  const cmd = (action: string, extra: Record<string, unknown> = {}) => {
-    const s = service.state().session!;
-    return service.command(s.id, {
-      handle: 'report_tester',
-      revision: s.revision,
-      operationId: crypto.randomUUID(),
-      action,
-      ...extra,
-    });
-  };
-  try {
-    start();
-    now = new Date(now.getTime() + 60000);
-    const item = service.state().session!.items.find((i) => i.outcome === 'current')!;
-    store.ingest('report_tester', [
-      {
-        id: 901,
-        contestId: item.problem.contestId,
-        creationTimeSeconds: now.getTime() / 1000,
-        problem: { ...item.problem, rating: item.problem.rating! },
-        verdict: 'OK',
-        programmingLanguage: 'GNU C++20',
-        author: { participantType: 'PRACTICE', members: [{ handle: 'report_tester' }] },
-      },
-    ]);
-    cmd('sync');
-    now = new Date(now.getTime() + 120000);
-    cmd('end');
-    const insights = buildInsights(store, now);
-    assert.equal(insights.battles.total, 1);
-    assert.equal(insights.battles.totalProblems, 2);
-    assert.equal(insights.battles.solvedProblems, 1);
-    assert.equal(insights.battles.recent[0].theme, '动态规划');
-    assert.equal(insights.battles.recent[0].summaryText, null);
-    const report = monthlyReport(store, { month: '2026-10' }, now);
-    assert.equal(report.battles.length, 1);
-    assert.equal(report.battles[0].theme, '动态规划');
-    assert.equal(report.battles[0].problemCount, 2);
-    assert.equal(report.battles[0].solvedCount, 1);
-    assert.ok(report.battles[0].durationMinutes >= 0);
-    store.close();
-  } catch (e) {
-    store.close();
-    throw e;
   }
 });

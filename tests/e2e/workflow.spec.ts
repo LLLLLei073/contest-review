@@ -109,12 +109,12 @@ test('complete local workflow with fixed Codeforces fixtures', async ({ page }, 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: testInfo.outputPath('dashboard-mobile.png'), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  // 首页是主循环入口：底部三项常驻，错题可直接点 Tab，也可经 ⌘K 到达。
+  // 首页是主循环入口：底部三项常驻（今日 / 连战 / 我的），错题库可经 ⌘K 直达。
   // M2 起今日训练在 /today（详情页，无底部栏），星澪首页才是三 Tab 常驻页。
   await page.goto(route(testInfo.project.name === 'pages', '/'));
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
   await expect(page.locator('.tab-bar a')).toHaveCount(3);
-  await expect(page.locator('.tab-bar a')).toHaveText(['今日', '错题', '我的']);
+  await expect(page.locator('.tab-bar a')).toHaveText(['今日', '连战', '我的']);
   await page.keyboard.press('Control+k');
   await page.getByRole('combobox', { name: '搜索页面、题目与知识点' }).fill('错题库');
   await expect(page.getByRole('option', { name: /错题库/ })).toBeVisible();

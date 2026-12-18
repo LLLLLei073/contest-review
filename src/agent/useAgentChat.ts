@@ -330,12 +330,17 @@ export function useAgentChat(options: { context: () => AgentContext }) {
   async function decide(id: string, approve: boolean) {
     error.value = '';
     try {
-      await api('/agent/decision', { id, approve });
+      const record = await api<Extract<AgentRecord, { kind: 'proposal' }>>('/agent/decision', {
+        id,
+        approve,
+      });
       dataRevision.value++;
       await loadHistory();
+      return record;
     } catch (e) {
       error.value = (e as Error).message;
       await loadHistory().catch(() => {});
+      return null;
     }
   }
   async function savePreferences() {

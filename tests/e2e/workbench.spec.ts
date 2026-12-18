@@ -44,8 +44,8 @@ test('workspace appearance persists and command search supports keyboard, focus 
   await expect(page.getByRole('dialog', { name: '想从哪里继续？' })).not.toBeVisible();
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 960 });
-    // 错题库是三个常驻主页面之一，保留底部导航。
-    await expect(page.locator('.tab-bar a')).toHaveCount(3);
+    // 错题库是二级入口（从连战页、我的页与 ⌘K 直达），不再占底部导航。
+    await expect(page.locator('.tab-bar')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath(`workbench-light-${width}.png`), fullPage: true });
   }

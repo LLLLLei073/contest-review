@@ -1,6 +1,10 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { AgentRecord } from '../../../shared/agent-domain';
-defineProps<{ proposal: Extract<AgentRecord, { kind: 'proposal' }>; busy: boolean }>();
+const props = defineProps<{
+  proposal: Extract<AgentRecord, { kind: 'proposal' }>;
+  busy: boolean;
+}>();
 const emit = defineEmits<{ decide: [id: string, approve: boolean] }>();
 const labels = {
   review: '保存复盘笔记',
@@ -11,8 +15,19 @@ const labels = {
   agent: '调整未来题单',
   plan: '调整每日题单',
   program: '启用长期训练计划',
+  battle: '开启连战',
 };
 const statuses = { pending: '待确认', applied: '已执行', expired: '已失效', rejected: '已拒绝' };
+const entry = computed(() => {
+  if (props.proposal.action !== 'battle' || props.proposal.status !== 'applied' || !props.proposal.result)
+    return null;
+  try {
+    const data = JSON.parse(props.proposal.result) as Record<string, unknown>;
+    return typeof data['入口'] === 'string' && data['入口'].startsWith('/battle') ? data['入口'] : null;
+  } catch {
+    return null;
+  }
+});
 </script>
 <template>
   <article class="astra-proposal" :aria-label="labels[proposal.action]">
@@ -23,8 +38,11 @@ const statuses = { pending: '待确认', applied: '已执行', expired: '已失�
     <pre>{{ proposal.preview }}</pre>
     <div v-if="proposal.status === 'pending'" class="button-row">
       <button class="button primary" :disabled="busy" @click="emit('decide', proposal.id, true)">
-        确认执行</button
+        {{ proposal.action === 'battle' ? '确认并开战' : '确认执行' }}</button
       ><button class="button" :disabled="busy" @click="emit('decide', proposal.id, false)">拒绝</button>
+    </div>
+    <div v-if="entry" class="button-row">
+      <RouterLink class="button primary" :to="entry">进入这局连战</RouterLink>
     </div>
     <p v-if="proposal.status === 'expired'" class="small">资料或流程已变化，请重新生成方案。</p>
     <details v-if="proposal.result">

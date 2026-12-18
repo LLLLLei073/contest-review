@@ -28,6 +28,7 @@ export const changeActions = [
   'agent',
   'plan',
   'program',
+  'battle',
 ] as const;
 export const agentRecordSchema = z.discriminatedUnion('kind', [
   z.object({

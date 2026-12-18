@@ -3,12 +3,13 @@ import { test, expect } from '@playwright/test';
 /**
  * Sigma 形态的反向验收：界面必须「变轻」，而不是靠新增控件堆出来。
  * M2 起首页是星澪对话与日历，今日训练工作台在 /today：
- * 底部三项仍对应主循环 今日 / 错题 / 我的，星澪不额外占二级页。
+ * M5 底部三项对应主循环 今日 / 连战 / 我的，错题库改从连战页、我的页、首页快捷入口与 ⌘K 直达。
  */
 
 const ROUTES = [
   '/',
   '/today',
+  '/battle',
   '/problems',
   '/my',
   '/contests',
@@ -30,8 +31,6 @@ const FORBIDDEN = [
   '成长收藏',
   '知识点连战',
   '连战记录',
-  '开始连战',
-  '开连战',
 ];
 
 test('no sidebar, no aside and only three persistent entries', async ({ page }, info) => {
@@ -46,19 +45,21 @@ test('no sidebar, no aside and only three persistent entries', async ({ page }, 
       await page.locator('nav[aria-label="主导航"] a, aside a, [class*="sidebar"] a').count(),
     ).toBe(0);
   }
-  // 常驻入口只有底部三项，且只在三个主页面出现。
-  for (const route of ['/', '/problems', '/my']) {
+  // 常驻入口只有底部三项，且只在三个主页面出现；错题库改为二级入口，不再占底栏。
+  for (const route of ['/', '/battle', '/my']) {
     await page.goto(target(route));
     await expect(page.locator('.tab-bar a')).toHaveCount(3);
-    await expect(page.locator('.tab-bar a')).toHaveText(['今日', '错题', '我的']);
+    await expect(page.locator('.tab-bar a')).toHaveText(['今日', '连战', '我的']);
   }
   await page.goto(target('/contests'));
   await expect(page.locator('.tab-bar a')).toHaveCount(0);
   await page.goto(target('/today'));
   await expect(page.locator('.tab-bar a')).toHaveCount(0);
+  await page.goto(target('/problems'));
+  await expect(page.locator('.tab-bar a')).toHaveCount(0);
 });
 
-test('home is the agent console with calendar and 今日 / 错题 / 我的 tabs; today training is one link away', async ({
+test('home is the agent console with calendar and 今日 / 连战 / 我的 tabs; today training is one link away', async ({
   page,
 }, info) => {
   const pages = info.project.name === 'pages';
@@ -69,7 +70,7 @@ test('home is the agent console with calendar and 今日 / 错题 / 我的 tabs;
   await expect(page.locator('.home-today-bar')).toBeVisible();
   await expect(page.locator('.growth-hero')).toHaveCount(0);
   await expect(page.locator('.tab-bar a')).toHaveCount(3);
-  await expect(page.locator('.tab-bar a')).toHaveText(['今日', '错题', '我的']);
+  await expect(page.locator('.tab-bar a')).toHaveText(['今日', '连战', '我的']);
 
   // 今日训练工作台由首页进入：保留「比赛复盘 →」主 CTA，不占底部导航。
   await page.goto(target('/today'));
@@ -79,16 +80,21 @@ test('home is the agent console with calendar and 今日 / 错题 / 我的 tabs;
   await expect(page.locator('.tab-bar a')).toHaveCount(0);
   await expect(page.locator('.page-head .button.primary')).toHaveText('比赛复盘 →');
 
-  // 移动端不依赖物理键盘：底部 Tab 1 次点击进错题；从「我的」2 次点击内进比赛复盘 / 设置 / 备份。
+  // 移动端不依赖物理键盘：底部 Tab 1 次点击进连战，连战页直达错题库；
+  // 从「我的」2 次点击内进错题库 / 比赛复盘 / 设置 / 备份。
   await page.goto(target('/'));
   await page.setViewportSize({ width: 390, height: 844 });
   const tabBar = page.locator('.tab-bar');
-  await tabBar.getByRole('link', { name: '错题' }).click();
+  await tabBar.getByRole('link', { name: '连战' }).click();
+  await expect(page).toHaveURL(/\/battle$/);
+  await expect(page.getByRole('heading', { name: '连战', exact: true, level: 1 })).toBeVisible();
+  await page.locator('.battle-hero__links').getByRole('link', { name: '错题库', exact: true }).click();
   await expect(page).toHaveURL(/\/problems$/);
   await expect(page.getByRole('heading', { name: /^错题库/ })).toBeVisible();
-  await tabBar.getByRole('link', { name: '我的' }).click();
+  await page.goto(target('/my'));
   await expect(page).toHaveURL(/\/my$/);
   const links = page.locator('.my-links');
+  await expect(links.getByRole('link', { name: '错题库 →' })).toHaveAttribute('href', /\/problems$/);
   await expect(links.getByRole('link', { name: /^比赛复盘/ })).toBeVisible();
   await expect(links.getByRole('link', { name: /^备份与恢复/ })).toBeVisible();
   await expect(links.getByRole('link', { name: /^设置与数据/ })).toBeVisible();
@@ -171,7 +177,7 @@ test('the tab indicator springs and snaps under reduced motion', async ({ page }
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.reload();
-  await page.locator('.tab-bar').getByRole('link', { name: '错题' }).click();
+  await page.locator('.tab-bar').getByRole('link', { name: '连战' }).click();
   const reduced = (await indicator.boundingBox())!.x;
   expect(reduced).toBeGreaterThan(0);
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
@@ -186,7 +192,12 @@ test('my space renders the personal training data in place', async ({ page }, in
   await expect(page.getByRole('button', { name: '复盘记录' })).toBeVisible();
   await expect(page.getByRole('button', { name: '成长与里程碑' })).toHaveCount(0);
   await expect(page.locator('.my-tabs button')).toHaveText(['训练统计', '复盘记录']);
-  await expect(page.locator('a[href*="/growth"], a[href*="/battle"]')).toHaveCount(0);
+  await expect(page.locator('a[href*="/growth"]')).toHaveCount(0);
+  await expect(page.locator('.my-links a[href*="/battle"]')).toHaveCount(0);
+  await expect(page.locator('.my-links').getByRole('link', { name: '错题库 →' })).toHaveAttribute(
+    'href',
+    /\/problems$/,
+  );
   // 训练统计：真实指标区块，不是占位。
   await expect(page.locator('.metrics').first()).toBeVisible();
   await expect(page.locator('.metric').first()).toBeVisible();

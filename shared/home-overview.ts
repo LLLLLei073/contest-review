@@ -1,6 +1,14 @@
 import { localDay, problemKey, type CoreStore } from './core-store.js';
 import { atcoderProfile } from './atcoder.js';
 import type { Attempt, CFSubmission, Problem } from './domain.js';
+import { battleNamespace, battleOwner } from './battle-service.js';
+import {
+  battleChallengeSessionSchema,
+  battleStats,
+  isChallengeSession,
+  type BattleChallengeSession,
+  type BattleStored,
+} from './battle-domain.js';
 import {
   addDaysToDateString,
   buildHomeCalendar,
@@ -93,6 +101,28 @@ export interface TodaySummaryAttempt {
   minutes: number;
 }
 
+export interface TodaySummaryBattleSession {
+  id: string;
+  theme: string;
+  answered: number;
+  questions: number;
+  score: number;
+  maxStreak: number;
+  completed: boolean;
+}
+export interface TodaySummaryBattle {
+  sessions: number;
+  questions: number;
+  answered: number;
+  independent: number;
+  hint: number;
+  failed: number;
+  unanswered: number;
+  score: number;
+  maxStreak: number;
+  minutes: number;
+  items: TodaySummaryBattleSession[];
+}
 export interface TodaySummaryCard {
   title: string;
   subtitle: string;
@@ -126,6 +156,8 @@ export interface TodaySummaryCard {
   acceptedToday: number;
   reasons: { name: string; count: number }[];
   nextStep: string;
+  /** 今日已结算的连战场次（未结束/仅开局不改变完成度）。 */
+  battle: TodaySummaryBattle;
 }
 
 export interface HomeOverviewPayload {
@@ -156,6 +188,65 @@ function profilesOf(store: CoreStore): string[] {
   return [cf, ac ? atcoderProfile(ac) : ''].filter(Boolean) as string[];
 }
 
+function emptyBattleSummary(): TodaySummaryBattle {
+  return {
+    sessions: 0,
+    questions: 0,
+    answered: 0,
+    independent: 0,
+    hint: 0,
+    failed: 0,
+    unanswered: 0,
+    score: 0,
+    maxStreak: 0,
+    minutes: 0,
+    items: [],
+  };
+}
+function battleSessionsOf(store: CoreStore): BattleChallengeSession[] {
+  const owner = battleOwner(store);
+  if (!owner) return [];
+  return store
+    .externalAll<BattleStored>(battleNamespace(owner))
+    .filter(isChallengeSession)
+    .map((session) => battleChallengeSessionSchema.parse(session));
+}
+/** 按本地结束日聚合已结算的 battle-2 场次，供小结卡与周条复用。 */
+function battlesByDayOf(store: CoreStore): Map<string, TodaySummaryBattle> {
+  const map = new Map<string, TodaySummaryBattle>();
+  const sessions = battleSessionsOf(store).filter(
+    (session) => session.status === 'ended' && !!session.endedAt,
+  );
+  sessions.sort((a, b) => (a.endedAt ?? '').localeCompare(b.endedAt ?? '') || a.id.localeCompare(b.id));
+  for (const session of sessions) {
+    const day = localDay(new Date(session.endedAt!));
+    const stats = battleStats(session);
+    if (!stats.answered) continue;
+    const aggregate = map.get(day) ?? emptyBattleSummary();
+    aggregate.sessions++;
+    aggregate.questions += stats.total;
+    aggregate.answered += stats.answered;
+    aggregate.independent += stats.independent;
+    aggregate.hint += stats.hint;
+    aggregate.failed += stats.failed;
+    aggregate.unanswered += stats.unanswered;
+    aggregate.score += stats.score;
+    aggregate.maxStreak = Math.max(aggregate.maxStreak, stats.maxStreak);
+    aggregate.minutes += Math.round(stats.durationSeconds / 60);
+    aggregate.items.push({
+      id: session.id,
+      theme: session.theme,
+      answered: stats.answered,
+      questions: stats.total,
+      score: stats.score,
+      maxStreak: stats.maxStreak,
+      completed: stats.unanswered === 0,
+    });
+    map.set(day, aggregate);
+  }
+  return map;
+}
+
 /**
  * 有训练记录的本地日期：公开提交、重做尝试、复盘痕迹与已完成的题单条目。
  * 与「连续第 N 天」口径一致——按天去重，而不是按提交次数。
@@ -184,6 +275,10 @@ function trainingDays(store: CoreStore, today: string): Set<string> {
   ];
   for (const plan of plans)
     if (plan.review.some((item) => !!item.completedAt)) add(plan.date);
+  for (const session of battleSessionsOf(store)) {
+    if (session.status !== 'ended' || !session.endedAt) continue;
+    if (battleStats(session).answered > 0) add(localDay(new Date(session.endedAt)));
+  }
   return days;
 }
 
@@ -227,6 +322,7 @@ function buildWeekDays(
   today: string,
   dayMap: Map<string, CalendarDay>,
   activeDays?: Set<string>,
+  battleByDay?: Map<string, TodaySummaryBattle>,
 ): HomeWeekDay[] {
   const list: HomeWeekDay[] = [];
   let cursor = from;
@@ -238,8 +334,9 @@ function buildWeekDays(
     const reviewCount = day?.review.length ?? 0;
     const newCount = day?.newProblems.length ?? 0;
     const dueCount = day?.dueReviews.length ?? 0;
-    const planned = dayPlannedCount(day);
-    const completed = dayCompletedCount(day);
+    const battle = battleByDay?.get(date);
+    const planned = dayPlannedCount(day) + (battle?.questions ?? 0);
+    const completed = dayCompletedCount(day) + (battle?.answered ?? 0);
     const contests = day?.contests ?? [];
     const contestCount = contests.length;
     const contestName = contests[0]?.name ?? null;
@@ -390,9 +487,11 @@ export function buildHomeOverview(store: CoreStore, now = new Date()): HomeOverv
     streakDays,
   };
 
-  const weekDays = buildWeekDays(weekFrom, today, dayMap, activeDaySet);
+  const battleByDay = battlesByDayOf(store);
+  const battleToday = battleByDay.get(today) ?? emptyBattleSummary();
+  const weekDays = buildWeekDays(weekFrom, today, dayMap, activeDaySet, battleByDay);
 
-  /* ---- 今日训练小结卡：全部从今日题单、尝试、AC 与错因派生 ---- */
+  /* ---- 今日训练小结卡：全部从今日题单、尝试、AC、连战与错因派生 ---- */
   const todayDay = dayMap.get(today);
   const reviewTasks = todayDay?.review ?? [];
   const newTasks = todayDay?.newProblems ?? [];
@@ -400,8 +499,9 @@ export function buildHomeOverview(store: CoreStore, now = new Date()): HomeOverv
   const newTotal = newTasks.length;
   const reviewCompleted = reviewTasks.filter((task) => task.completed).length;
   const newCompleted = newTasks.filter((task) => task.completed).length;
-  const planned = reviewTotal + newTotal;
-  const completed = reviewCompleted + newCompleted;
+  const plannedBase = reviewTotal + newTotal;
+  const planned = plannedBase + battleToday.questions;
+  const completed = reviewCompleted + newCompleted + battleToday.answered;
   const percentToday = percentOf(completed, planned);
   const overdueCount = reviewTasks.filter((task) => task.overdue).length;
   const dueCount = calendar.todaySummary.dueCount;
@@ -414,11 +514,13 @@ export function buildHomeOverview(store: CoreStore, now = new Date()): HomeOverv
   for (let i = 1; i <= 34; i++) {
     const date = addDaysToDateString(today, -i);
     const day = dayMap.get(date);
-    const dayPlanned = day ? day.review.length + day.newProblems.length : 0;
-    if (!day || dayPlanned === 0) continue;
+    const battle = battleByDay.get(date);
+    const dayPlanned = (day ? day.review.length + day.newProblems.length : 0) + (battle?.questions ?? 0);
+    if (!day && !battle) continue;
+    if (dayPlanned === 0) continue;
     previousDate = date;
     previousPlanned = dayPlanned;
-    previousCompleted = dayCompletedCount(day);
+    previousCompleted = (day ? dayCompletedCount(day) : 0) + (battle?.answered ?? 0);
     previousPercent = percentOf(previousCompleted, previousPlanned);
     break;
   }
@@ -540,6 +642,10 @@ export function buildHomeOverview(store: CoreStore, now = new Date()): HomeOverv
     nextStep = `今日题单已完成，另有 ${todayDay!.dueReviews.length} 题到期复习未排入题单，可到今日训练查看。`;
   } else if (acceptedToday > 0 && attemptCounts.failed > 0) {
     nextStep = '今日题单已完成；仍有未做出的重做记录，建议整理错因后再做一次迁移重做。';
+  } else if (battleToday.sessions > 0 && plannedBase === 0) {
+    nextStep = `今天完成了 ${battleToday.sessions} 场连战（${battleToday.answered}/${battleToday.questions} 题），可以到错题本复盘错因，或去今日训练领取下一份题单。`;
+  } else if (battleToday.sessions > 0) {
+    nextStep = `今日题单已全部完成，连战完成 ${battleToday.sessions} 场（${battleToday.answered}/${battleToday.questions} 题）；可以整理错因，或去错题本做一次迁移重做。`;
   } else {
     nextStep = '今日题单已全部完成，可以整理错因，或去错题本做一次迁移重做。';
   }
@@ -548,6 +654,9 @@ export function buildHomeOverview(store: CoreStore, now = new Date()): HomeOverv
     planned === 0
       ? `今天没有排定题单。${attemptCounts.total ? `今天已有 ${attemptCounts.total} 次重做记录。` : ''}`
       : `今天计划 ${planned} 题，已完成 ${completed} 题，完成率 ${percentToday}%；复习 ${reviewCompleted}/${reviewTotal}、新知 ${newCompleted}/${newTotal}。` +
+        (battleToday.sessions
+          ? `连战 ${battleToday.sessions} 场，完成 ${battleToday.answered}/${battleToday.questions} 题，得分 ${battleToday.score}。`
+          : '') +
         (attemptCounts.total
           ? `重做 ${attemptCounts.total} 次（独立做对 ${attemptCounts.independent}、借助提示 ${attemptCounts.hint}、仍未做出 ${attemptCounts.failed}）。`
           : '今天还没有重做记录。') +
@@ -556,7 +665,11 @@ export function buildHomeOverview(store: CoreStore, now = new Date()): HomeOverv
   const weekday = WEEKDAY_LONG[(localNoon(today).getDay() + 6) % 7];
   const card: TodaySummaryCard = {
     title: `${weekday} · 今日训练小结`,
-    subtitle: `第 ${streakDays} 次训练 | 今日 ${completed}/${planned} 题 · 复习 ${reviewTotal} · 新知 ${newTotal}`,
+    subtitle:
+      `第 ${streakDays} 次训练 | 今日 ${completed}/${planned} 题 · 复习 ${reviewTotal} · 新知 ${newTotal}` +
+      (battleToday.sessions
+        ? ` · 连战 ${battleToday.sessions} 场（${battleToday.answered}/${battleToday.questions} 题）`
+        : ''),
     percent: percentToday,
     completed,
     planned,
@@ -574,6 +687,7 @@ export function buildHomeOverview(store: CoreStore, now = new Date()): HomeOverv
     acceptedToday,
     reasons,
     nextStep,
+    battle: battleToday,
   };
 
   /* ---- 智能体复盘正文：与卡片一一对应的真实数据，不依赖 AI ---- */
@@ -587,8 +701,12 @@ export function buildHomeOverview(store: CoreStore, now = new Date()): HomeOverv
       { text: `${completed} 题`, emphasis: true },
       { text: '，完成率 ' },
       { text: `${percentToday}%`, emphasis: true },
-      { text: '。' },
     );
+    if (battleToday.sessions > 0)
+      firstParagraph.push({
+        text: `（含连战 ${battleToday.sessions} 场、${battleToday.answered}/${battleToday.questions} 题）`,
+      });
+    firstParagraph.push({ text: '。' });
   } else {
     firstParagraph.push({ text: '。' });
   }
@@ -633,6 +751,15 @@ export function buildHomeOverview(store: CoreStore, now = new Date()): HomeOverv
     );
   } else {
     secondParagraph.push({ text: '今天还没有重做记录。' });
+  }
+  if (battleToday.sessions > 0) {
+    secondParagraph.push(
+      { text: '连战 ' },
+      { text: `${battleToday.sessions} 场`, emphasis: true },
+      {
+        text: `：完成 ${battleToday.answered}/${battleToday.questions} 题，独立做对 ${battleToday.independent}、借助提示 ${battleToday.hint}、没做出来 ${battleToday.failed}，得分 ${battleToday.score}。`,
+      },
+    );
   }
   if (acceptedToday > 0) {
     secondParagraph.push({ text: '新增 AC ' }, { text: `${acceptedToday} 题`, emphasis: true }, { text: '。' });

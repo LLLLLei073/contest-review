@@ -22,6 +22,8 @@ const router = createRouter({
     { path: '/', component: AgentHome },
     // 今日训练工作台（题单、计划、迁移）：从首页今日安排条或二级入口进入。
     { path: '/today', component: () => import('./pages/Dashboard.vue') },
+    // 连战：底部第二个常驻入口，单人连续挑战（选局 → 逐题自评 → 结算分享）。
+    { path: '/battle', component: () => import('./pages/Battle.vue') },
     // 旧入口兼容：/classic 去今日训练，/coach 与 /companion 并入首页对话。
     { path: '/classic', redirect: (to) => ({ path: '/today', query: to.query }) },
     { path: '/coach', redirect: (to) => ({ path: '/', query: to.query }) },

@@ -171,17 +171,20 @@ const { app } = await buildApp(new Store(join(dir, 'review.sqlite')), cf, {
       const planChange = user.includes('调题单');
       const weeklyChange = user.includes('换图论');
       const programChange = user.includes('七天计划');
-      const change = user.includes('修改复盘') || planChange || weeklyChange || programChange;
-      const proposeInput = planChange
-        ? { action: 'plan', input: { date: 'today', removeKeys: ['2500:D'] } }
-        : programChange
-          ? { action: 'program', input: { duration: 7, focus: ['数学'], dailyCount: 6 } }
-          : weeklyChange
-            ? { action: 'weekly', input: { categories: ['图论'] } }
-            : {
-                action: 'review',
-                input: { problemKey: '9900:A', patch: { rootCause: '星澪帮助确认边界' } },
-              };
+      const battleChange = user.includes('连战');
+      const change = user.includes('修改复盘') || planChange || weeklyChange || programChange || battleChange;
+      const proposeInput = battleChange
+        ? { action: 'battle', input: { count: 3, domain: '图论', includeNew: false } }
+        : planChange
+          ? { action: 'plan', input: { date: 'today', removeKeys: ['2500:D'] } }
+          : programChange
+            ? { action: 'program', input: { duration: 7, focus: ['数学'], dailyCount: 6 } }
+            : weeklyChange
+              ? { action: 'weekly', input: { categories: ['图论'] } }
+              : {
+                  action: 'review',
+                  input: { problemKey: '9900:A', patch: { rootCause: '星澪帮助确认边界' } },
+                };
       // 「重复调用」场景：模型连着两次要同一个工具、同一组参数。
       // 服务端应复用结果，对话里也只该出现一条轨迹。
       const repeat = user.includes('重复调用');

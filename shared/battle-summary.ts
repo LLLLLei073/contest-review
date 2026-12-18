@@ -1,7 +1,13 @@
 import { z } from 'zod';
 import { aiConfigSchema } from './ai-review.js';
 import type { CoreStore } from './core-store.js';
-import { battleTheme, type BattleSession } from './battle-domain.js';
+import {
+  battlePlayedUntil,
+  battleStats,
+  battleTheme,
+  isChallengeSession,
+  type BattleStored,
+} from './battle-domain.js';
 import { sessionRewards } from './battle-service.js';
 
 export const battleSummarySchema = z.object({
@@ -16,15 +22,37 @@ const SUMMARY_SYSTEM_PROMPT =
   '不要虚构事实中不存在的数据或题目；语言简洁具体。' +
   '仅输出 JSON 对象 {"text":"3-5 句总结","highlights":["亮点，最多4条"],"advice":["下一步建议，最多3条"]}。';
 /** 连战战报的派生事实：主题、耗时、题量、评价与连击。 */
-export function battleFacts(store: CoreStore, session: BattleSession) {
-  const closed = session.items.filter((i) => i.closedAt).at(-1)?.closedAt ?? session.updatedAt;
-  // 已结束的场次以结束时刻为准；进行中/已暂停以最后一次收题时刻为准
-  const playedUntil =
-    session.status === 'ended'
-      ? session.updatedAt
-      : session.items.some((i) => i.closedAt)
-        ? closed
-        : session.updatedAt;
+export function battleFacts(store: CoreStore, session: BattleStored) {
+  const playedUntil = battlePlayedUntil(session);
+  if (isChallengeSession(session)) {
+    const stats = battleStats(session);
+    return {
+      theme: battleTheme(session),
+      status: session.status,
+      startedAt: session.createdAt,
+      endedAt: session.status === 'ended' ? (session.endedAt ?? session.updatedAt) : null,
+      durationMinutes: Math.max(
+        0,
+        Math.round((Date.parse(playedUntil) - Date.parse(session.createdAt)) / 60000),
+      ),
+      difficulty: session.domain ?? session.tag ?? '综合',
+      problemCount: stats.total,
+      accepted: stats.independent + stats.hint,
+      skipped: stats.unanswered,
+      failed: stats.failed,
+      evaluations: { independent: stats.independent, hint: stats.hint },
+      pending: stats.unanswered,
+      bestStreak: stats.maxStreak,
+      maxMultiplier: null,
+      score: stats.score,
+      problems: session.items.map((i) => ({
+        name: i.problem.name,
+        rating: i.problem.rating,
+        outcome: i.result ?? (session.status === 'ended' ? 'skipped' : 'current'),
+        evaluation: i.result,
+      })),
+    };
+  }
   const { rewards, pending } = sessionRewards(store, session);
   return {
     theme: battleTheme(session),
@@ -59,7 +87,7 @@ export function savedSummary(store: CoreStore, handle: string, sessionId: string
 export async function generateBattleSummary(
   store: CoreStore,
   ai: { complete(config: { baseUrl: string; apiKey: string; model: string }, system: string, user: string, maxTokens?: number): Promise<string> },
-  session: BattleSession,
+  session: BattleStored,
 ): Promise<BattleSummary> {
   const config = aiConfigSchema.safeParse(store.externalGet('ai', 'config'));
   if (!config.success) throw new Error('尚未配置 AI 服务，无法生成连战总结；可在设置 → AI 助手中配置');

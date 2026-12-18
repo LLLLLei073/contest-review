@@ -23,6 +23,7 @@ const tabs = [
   </div>
 
   <nav class="my-links" aria-label="常用入口">
+    <RouterLink to="/problems">错题库 →</RouterLink>
     <RouterLink to="/contests">比赛复盘 →</RouterLink>
     <RouterLink to="/settings?view=backup">备份与恢复 →</RouterLink>
     <RouterLink to="/settings">设置与数据 →</RouterLink>

@@ -8,6 +8,7 @@ import { ProgramService } from '../../shared/program-service';
 import { buildHomeCalendar } from '../../shared/home-calendar';
 import { buildHomeOverview } from '../../shared/home-overview';
 import { monthlyReport } from '../../shared/monthly-report';
+import { BattleService } from '../../shared/battle-service';
 import { listAiModels } from '../../shared/ai-models';
 import { attemptSchema, reviewSchema } from '../../shared/domain';
 import { contestReviewSchema } from '../../shared/core-store';
@@ -319,6 +320,15 @@ export async function browserApi<T>(path: string, body?: unknown, method = 'GET'
         to: url.searchParams.get('to') ?? undefined,
       });
     else if (route === '/training/home' && method === 'GET') result = buildHomeOverview(store);
+    else if (route === '/training/battle' || route.startsWith('/training/battle/')) {
+      const sub = route.slice('/training/battle'.length).replace(/^\/+/, '');
+      result = await new BattleService(store).route(
+        sub,
+        method,
+        body,
+        Object.fromEntries(url.searchParams),
+      );
+    }
     else if (route === '/training/weekly' && method === 'GET') result = store.weeklyProgress();
     else if (route === '/training/pace' && method === 'GET') result = { bands: store.pace() };
     else if (route === '/training/upcoming' && method === 'GET') result = { days: store.upcomingReviews() };

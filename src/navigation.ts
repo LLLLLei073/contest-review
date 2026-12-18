@@ -1,8 +1,9 @@
-// 底部导航的三个常驻入口，对应主循环：今日训练 → 错题本 → 我的。
+// 底部导航的三个常驻入口，对应主循环：今日训练 → 连战 → 我的。
+// 错题库不再占常驻 Tab，但从连战页、「我的」、首页快捷入口与 ⌘K 都能直达。
 // 图标为自绘标记的 key（src/brand/marks.ts），不使用图标包组件，保持 1.5px 线条笔形一致。
 export const navigation = [
   { to: '/', label: '今日', icon: 'today' },
-  { to: '/problems', label: '错题', icon: 'problems' },
+  { to: '/battle', label: '连战', icon: 'battle' },
   { to: '/my', label: '我的', icon: 'me' },
 ];
 

@@ -39,7 +39,7 @@ test('navigation spring, chart endpoint and reduced-motion fallback', async ({ p
       return marker && link ? Math.abs(marker.x - link.x) : 100;
     })
     .toBeLessThan(2);
-  await page.locator('.tab-bar').getByRole('link', { name: '错题' }).click();
+  await page.locator('.tab-bar').getByRole('link', { name: '连战' }).click();
   await expect
     .poll(async () => {
       const marker = await indicator.boundingBox();
@@ -81,7 +81,7 @@ test('navigation spring, chart endpoint and reduced-motion fallback', async ({ p
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(pages ? './#/' : '/');
-  await page.locator('.tab-bar').getByRole('link', { name: '错题' }).click();
+  await page.locator('.tab-bar').getByRole('link', { name: '连战' }).click();
   await expect
     .poll(async () => {
       const marker = await indicator.boundingBox();
@@ -110,7 +110,7 @@ test('navigation spring, chart endpoint and reduced-motion fallback', async ({ p
       return marker && link ? Math.abs(marker.x - link.x) : 100;
     })
     .toBeLessThan(2);
-  for (const label of ['错题', '我的']) {
+  for (const label of ['连战', '我的']) {
     await page.locator('.tab-bar').getByRole('link', { name: label }).click();
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), {

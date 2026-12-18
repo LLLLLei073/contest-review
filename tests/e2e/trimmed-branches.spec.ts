@@ -6,7 +6,7 @@ const legacy = JSON.parse(
   readFileSync(new URL('../fixtures/legacy-v13-with-branches.json', import.meta.url), 'utf8'),
 );
 
-test('retired growth and battle branches leave no entry while v13 backups still restore', async ({
+test('retired growth branch leaves no entry, battle returns as the second tab and v13 backups still restore', async ({
   page,
 }, info) => {
   const pages = info.project.name === 'pages';
@@ -33,12 +33,16 @@ test('retired growth and battle branches leave no entry while v13 backups still 
   expect(settingsText).not.toContain('成长');
   expect(settingsText).not.toContain('连战');
 
-  // 我的：只剩训练统计 / 复盘记录两段。
+  // 我的：只剩训练统计 / 复盘记录两段；错题库可从内容区直达，不再依赖底部 Tab。
   await page.goto(target('/my'));
   await expect(page.getByRole('heading', { name: '我的', exact: true })).toBeVisible();
   await expect(page.locator('.my-tabs button')).toHaveText(['训练统计', '复盘记录']);
   await expect(page.getByRole('button', { name: '成长与里程碑' })).toHaveCount(0);
-  await expect(page.locator('a[href*="/growth"], a[href*="/battle"]')).toHaveCount(0);
+  const myLinks = page.locator('.my-links');
+  await expect(myLinks.getByRole('link', { name: '错题库 →' })).toHaveAttribute('href', /\/problems$/);
+  await expect(myLinks.locator('a[href*="/growth"], a[href*="/battle"]')).toHaveCount(0);
+  await expect(page.locator('a[href*="/growth"]')).toHaveCount(0);
+  await expect(page.locator('.tab-bar a')).toHaveText(['今日', '连战', '我的']);
 
   // 统计页：连战记录 tab 已移除，旧 view=battles 深链回落到训练概览。
   await page.goto(target('/statistics?view=battles'));
@@ -69,7 +73,7 @@ test('retired growth and battle branches leave no entry while v13 backups still 
   await expect(page.getByRole('heading', { name: '今日训练', exact: true })).toBeVisible();
   await expect(page.locator('a[href*="/battle"], a[href*="/growth"]')).toHaveCount(0);
 
-  // 全站主页面：既无相关链接，也无相关文案残留。
+  // 成长支线在主页面无残留；连战只在今日首页与我的页以底部 Tab 形式出现。
   for (const route of [
     '/',
     '/today',
@@ -83,24 +87,34 @@ test('retired growth and battle branches leave no entry while v13 backups still 
   ]) {
     await page.goto(target(route));
     await expect(page.locator('main h1').first()).toBeVisible();
-    expect(await page.locator('a[href*="/growth"], a[href*="/battle"]').count()).toBe(0);
+    expect(await page.locator('a[href*="/growth"]').count()).toBe(0);
     const text = await page.locator('body').innerText();
     expect(text).not.toContain('成长');
-    expect(text).not.toContain('连战');
+    expect(text).not.toContain('知识点连战');
+    expect(text).not.toContain('连战记录');
+    if (route !== '/' && route !== '/my') expect(text).not.toContain('连战');
   }
 
-  // 旧地址 /growth 与 /battle 统一回落首页。
+  // 旧地址 /growth 仍回落首页；/battle 已恢复为连战入口（旧 ?skill= 参数被忽略）。
   await page.goto(target('/growth'));
   await expect(page).not.toHaveURL(/growth/);
   await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
   await page.goto(target('/battle?skill=dp'));
-  await expect(page).not.toHaveURL(/battle/);
-  await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
+  await expect(page).toHaveURL(/\/battle/);
+  await expect(page.getByRole('heading', { name: '连战', exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole('region', { name: '连战选局' })).toBeVisible();
+  // 移动端从连战页可直接进入错题库。
+  await page.getByRole('link', { name: '错题库', exact: true }).click();
+  await expect(page).toHaveURL(/\/problems$/);
+  await expect(page.getByRole('heading', { name: /^错题库/ })).toBeVisible();
 
-  // ⌘K 不再列出成长或连战入口。
+  // ⌘K 重新列出连战入口，并保留错题库直达。
+  await page.goto(target('/'));
   await page.keyboard.press('Control+k');
   await expect(page.getByRole('combobox', { name: '搜索页面、题目与知识点' })).toBeVisible();
-  await expect(page.getByRole('option', { name: /连战|成长/ })).toHaveCount(0);
+  await expect(page.getByRole('option', { name: /连战/ })).toBeVisible();
+  await page.getByRole('combobox', { name: '搜索页面、题目与知识点' }).fill('错题库');
+  await expect(page.getByRole('option', { name: /错题库/ })).toBeVisible();
   await page.keyboard.press('Escape');
   expect(errors).toEqual([]);
 });

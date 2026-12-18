@@ -2,7 +2,7 @@ import { platformHealth } from './platform-health.js';
 import { z } from 'zod';
 import { ACM_CONFIG_NAMESPACE, ACM_CONFIG_KEY, acmConfigSchema } from './acm-bridge.js';
 import { allBattleRewards } from './battle-service.js';
-import { battleSessionSchema, validateBattle } from './battle-domain.js';
+import { battleStoredSchema, isChallengeSession, validateBattle } from './battle-domain.js';
 import { battleSummarySchema } from './battle-summary.js';
 import { growthRecordSchema } from './growth-domain.js';
 import { aiConfigSchema, aiReviewRecordSchema } from './ai-review.js';
@@ -2225,18 +2225,43 @@ export class CoreStore {
       if (row.namespace.startsWith('battle:')) {
         if (data.version < 12) throw new Error('连战记录需要 v12 备份');
         const owner = row.namespace.slice('battle:'.length);
-        const session = battleSessionSchema.parse(row.value);
-        if (!data.profiles.includes(owner) || owner.startsWith('ac~') || owner.startsWith('lg~') || owner !== session.handle || row.key !== session.id)
+        const session = battleStoredSchema.parse(row.value);
+        const challenge = isChallengeSession(session);
+        // battle-1 仍只允许 Codeforces 账号命名空间；battle-2 允许 CF / AtCoder / 洛谷档案。
+        const ownerAllowed =
+          data.profiles.includes(owner) &&
+          (challenge || (!owner.startsWith('ac~') && !owner.startsWith('lg~')));
+        if (!ownerAllowed || owner !== session.handle || row.key !== session.id)
           throw new Error('连战账号或编号不一致');
-        const submissions = data.tables.submissions.filter((r) => r.profile === owner).map((r) => submissionSchema.parse(r.value));
+        const submissions = challenge
+          ? []
+          : data.tables.submissions
+              .filter((r) => r.profile === owner)
+              .map((r) => submissionSchema.parse(r.value));
         validateBattle(session, submissions);
         for (const item of session.items) {
-          const keys = [`${owner}:item:${item.id}`, ...(item.submissionId ? [`${owner}:submission:${item.submissionId}`] : [])];
-          if (keys.some((key) => battleEvidenceKeys.has(key))) throw new Error('连战包含重复的题目或提交证据');
+          const keys = challenge
+            ? [`${owner}:item:${item.id}`]
+            : [
+                `${owner}:item:${item.id}`,
+                ...('submissionId' in item && item.submissionId
+                  ? [`${owner}:submission:${item.submissionId}`]
+                  : []),
+              ];
+          if (keys.some((key) => battleEvidenceKeys.has(key)))
+            throw new Error('连战包含重复的题目或提交证据');
           keys.forEach((key) => battleEvidenceKeys.add(key));
         }
-        if (session.status !== 'ended' && external.some((r) => r !== row && r.namespace === row.namespace &&
-          battleSessionSchema.parse(r.value).status !== 'ended')) throw new Error('每个账号只能有一个进行中的连战');
+        if (
+          session.status !== 'ended' &&
+          external.some(
+            (r) =>
+              r !== row &&
+              r.namespace === row.namespace &&
+              battleStoredSchema.parse(r.value).status !== 'ended',
+          )
+        )
+          throw new Error('每个账号只能有一个进行中的连战');
         row.value = session;
       } else if (row.namespace.startsWith('planning:') || row.namespace.startsWith('review-workflow:')) {
         if (data.version < 11) throw new Error('规划与引导复盘记录需要 v11 备份');
@@ -2556,7 +2581,7 @@ export class CoreStore {
       else if (row.namespace.startsWith('program:')) row.value = trainingProgramSchema.parse(row.value);
       else if (row.namespace.startsWith('review-workflow:'))
         row.value = reviewWorkflowSchema.parse(row.value);
-      else if (row.namespace.startsWith('battle:')) row.value = battleSessionSchema.parse(row.value);
+      else if (row.namespace.startsWith('battle:')) row.value = battleStoredSchema.parse(row.value);
       else row.value = xcpcRecordSchema(row.namespace, row.key).parse(row.value);
     }
     if (data.xcpcActive && !externalKeys.has(`player\0${data.xcpcActive}`))

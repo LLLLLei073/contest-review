@@ -127,14 +127,17 @@ async function mockModel(page: import('@playwright/test').Page) {
     const planChange = userText.includes('调题单');
     const weeklyChange = userText.includes('换图论');
     const programChange = userText.includes('七天计划');
-    const proposeArgs = planChange
-      ? { action: 'plan', input: { date: 'today', removeKeys: ['2500:D'] } }
-      : programChange
-        ? { action: 'program', input: { duration: 7, focus: ['数学'], dailyCount: 6 } }
-        : weeklyChange
-          ? { action: 'weekly', input: { categories: ['图论'] } }
-          : { action: 'review', input: { problemKey: '9800:A', patch: { rootCause: '星澪帮助确认边界' } } };
-    const change = planChange || weeklyChange || programChange;
+    const battleChange = userText.includes('连战');
+    const proposeArgs = battleChange
+      ? { action: 'battle', input: { count: 3, domain: '图论', includeNew: false } }
+      : planChange
+        ? { action: 'plan', input: { date: 'today', removeKeys: ['2500:D'] } }
+        : programChange
+          ? { action: 'program', input: { duration: 7, focus: ['数学'], dailyCount: 6 } }
+          : weeklyChange
+            ? { action: 'weekly', input: { categories: ['图论'] } }
+            : { action: 'review', input: { problemKey: '9800:A', patch: { rootCause: '星澪帮助确认边界' } } };
+    const change = planChange || weeklyChange || programChange || battleChange;
     const tool = {
       id: 'snapshot',
       type: 'function',
@@ -295,6 +298,8 @@ test('coach page shows real cards without waiting for the model and keeps the co
   await page.screenshot({ path: info.outputPath('agent-home-desktop.png'), fullPage: true });
   // 示例话术是纯文字，点按只填充输入框，不直接触发工具。
   await page.getByTestId('home-suggestion-2').click();
+  await expect(page.getByLabel('发送给星澪的消息')).toHaveValue('开一局图论连战');
+  await page.getByTestId('home-suggestion-3').click();
   await expect(page.getByLabel('发送给星澪的消息')).toHaveValue('把到期的题排出来');
   // 与模型对话仍然可用。
   await page.getByLabel('发送给星澪的消息').fill('我的学习进度如何？');
@@ -317,7 +322,7 @@ test('home is the agent console with calendar, classic goes to today training an
   await expect(page.locator('.astra-composer')).toHaveCount(1);
   await expect(page.getByTestId('home-calendar-trigger')).toBeVisible();
   await expect(page.locator('.home-today-bar')).toBeVisible();
-  await expect(page.locator('.tab-bar a')).toHaveText(['今日', '错题', '我的']);
+  await expect(page.locator('.tab-bar a')).toHaveText(['今日', '连战', '我的']);
   await expect(page.locator('.growth-hero')).toHaveCount(0);
 
   // 旧首页整体迁到 /today：/classic 与旧子视图参数都落到今日训练工作台。
@@ -356,6 +361,10 @@ test('unconfigured AI degrades on home while the calendar, today plan and entrie
   await expect(page.locator('.astra-composer')).toHaveCount(0);
   await expect(page.locator('.home-suggestions')).toHaveCount(0);
   await expect(page.locator('.home-shortcuts').getByRole('link', { name: '今日训练' })).toBeVisible();
+  await expect(page.locator('.home-shortcuts').getByRole('link', { name: '连战' })).toHaveAttribute(
+    'href',
+    /\/battle$/,
+  );
   const bar = page.locator('.home-today-bar');
   await expect(bar).toContainText(/复习\s*3/);
   await expect(bar).toContainText(/到期\s*2/);

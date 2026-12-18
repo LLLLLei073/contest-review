@@ -20,7 +20,7 @@ test('the tab bar stays flush with the viewport bottom and the indicator follows
   await page.goto(target);
   await expect(page.locator('.tab-bar')).toBeVisible();
   await expect(page.locator('.tab-bar a')).toHaveCount(3);
-  await expect(page.locator('.tab-bar a')).toHaveText(['今日', '错题', '我的']);
+  await expect(page.locator('.tab-bar a')).toHaveText(['今日', '连战', '我的']);
   const indicator = page.locator('.tab-indicator');
   await expect(indicator).toBeVisible();
 

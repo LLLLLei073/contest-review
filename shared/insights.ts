@@ -2,9 +2,14 @@ import { platformHealth } from './platform-health.js';
 import { z } from 'zod';
 import type { CoreStore } from './core-store.js';
 import { localDay, problemKey } from './core-store.js';
-import { allBattleRewards, battleNamespace } from './battle-service.js';
+import { allBattleRewards, battleNamespace, battleOwner } from './battle-service.js';
 import { battleSummaryNamespace } from './battle-summary.js';
-import { battleTheme, type BattleSession } from './battle-domain.js';
+import {
+  battleDurationMinutes,
+  battleSolvedCount,
+  battleTheme,
+  type BattleStored,
+} from './battle-domain.js';
 import { masteryAreas, type MasteryArea } from './training.js';
 import { atcoderProfile, atcoderNamespace, atcoderHistorySchema } from './atcoder.js';
 import { luoguProfile, luoguNamespace, luoguUserSnapshotSchema } from './luogu.js';
@@ -253,24 +258,23 @@ function computeInsights(store: CoreStore, now: Date): InsightsPayload {
       if (index >= 0) difficulty[index][platform]++;
     }
   }
-  const battleSessions: BattleSession[] = cfHandle
+  const battleHandle = battleOwner(store);
+  const battleSessions: BattleStored[] = battleHandle
     ? store
-        .externalAll<BattleSession>(battleNamespace(cfHandle))
+        .externalAll<BattleStored>(battleNamespace(battleHandle))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     : [];
   const battleRows = battleSessions.map((s) => {
-    const closed = s.items.filter((i) => i.closedAt).at(-1)?.closedAt ?? s.updatedAt;
-    const playedUntil =
-      s.status === 'ended' ? s.updatedAt : s.items.some((i) => i.closedAt) ? closed : s.updatedAt;
-    const summary = store.externalGet<{ text: string }>(battleSummaryNamespace(cfHandle), s.id) ?? null;
+    const summary =
+      store.externalGet<{ text: string }>(battleSummaryNamespace(battleHandle), s.id) ?? null;
     return {
       id: s.id,
       theme: battleTheme(s),
       status: s.status,
       startedAt: s.createdAt,
-      durationMinutes: Math.max(0, Math.round((Date.parse(playedUntil) - Date.parse(s.createdAt)) / 60000)),
+      durationMinutes: battleDurationMinutes(s),
       problemCount: s.items.length,
-      solvedCount: s.items.filter((i) => i.outcome === 'accepted').length,
+      solvedCount: battleSolvedCount(s),
       summaryText: summary?.text ?? null,
     };
   });

@@ -16,6 +16,7 @@ import { fingerprint, hintSchema, revisionSchema, transferSchema, type Citation 
 import { categoryNames, dailyPlanSchema } from './training.js';
 import { PlanAdjustService } from './plan-adjust-service.js';
 import { ProgramService } from './program-service.js';
+import { BattleService, battleConfigSchema } from './battle-service.js';
 import { normalizeWeeklyGoalInput } from './weekly.js';
 import { monthlyReport, monthlyQuerySchema } from './monthly-report.js';
 import { contestPerformance } from './contest-performance.js';
@@ -901,6 +902,37 @@ export class AgentService {
       before = preview.before;
       after = preview.after;
       previewNote = preview.summary;
+    } else if (action === 'battle') {
+      const preview = new BattleService(this.store).preview(input);
+      if (!preview.selected.length) throw new Error(preview.message ?? '当前没有可用的连战题目');
+      const summary =
+        `开启连战：${preview.config.theme} · ${preview.selected.length}/${preview.config.count} 题` +
+        `（到期复习 ${preview.groups.due}、待复盘 ${preview.groups.pending}、复习中 ${preview.groups.review}、今日新知 ${preview.groups.new}）` +
+        (preview.shortage ? `；${preview.shortage}` : '');
+      input = { config: preview.config, summary };
+      before = null;
+      after = {
+        主题: preview.config.theme,
+        题量: preview.selected.length,
+        请求题量: preview.config.count,
+        领域: preview.config.domain,
+        标签: preview.config.tag,
+        补充今日新知: preview.config.includeNew,
+        计时: preview.config.timerEnabled,
+        来源: {
+          到期复习: preview.groups.due,
+          待复盘错题: preview.groups.pending,
+          复习中错题: preview.groups.review,
+          今日新知: preview.groups.new,
+        },
+        题目: preview.selected.map((problem) => ({
+          名称: problem.name,
+          来源: problem.sourceLabel,
+          难度: problem.rating,
+          归类: problem.originLabel,
+        })),
+      };
+      previewNote = summary;
     } else {
       const id = z.string().parse(input.id);
       const record = learning.records().find((x) => x.id === id);
@@ -997,6 +1029,28 @@ export class AgentService {
               }
             : {}),
           说明: typeof p.input.summary === 'string' ? p.input.summary : '',
+        };
+      } else if (p.action === 'battle') {
+        const stored = z
+          .object({ config: battleConfigSchema, summary: z.string().max(2000).optional() })
+          .parse(p.input);
+        const state = new BattleService(this.store).activate(stored.config);
+        const session = state.session!;
+        result = {
+          状态: '已创建',
+          连战编号: session.id,
+          入口: `/battle?session=${session.id}`,
+          主题: session.theme,
+          题量: session.items.length,
+          账号: session.handleLabel,
+          来源: {
+            到期复习: session.items.filter((item) => item.origin === 'due').length,
+            待复盘错题: session.items.filter((item) => item.origin === 'pending').length,
+            复习中错题: session.items.filter((item) => item.origin === 'review').length,
+            今日新知: session.items.filter((item) => item.origin === 'new').length,
+          },
+          题目: session.items.map((item) => item.problem.name),
+          说明: stored.summary ?? '',
         };
       } else if (p.action === 'agent') result = learning.applyAgentRevision(p.input.revision);
       else result = await learning.route(p.action, 'POST', p.input);
@@ -1417,6 +1471,7 @@ export class AgentService {
             'weekly（修改本周目标：input {mode:"focus"|"balanced", categories:[领域名]}，领域可用别名如 图论/DP/贪心）；' +
             'plan（调整某日题单：input {date?:"today"|"tomorrow"|"YYYY-MM-DD", removeKeys?, addReviewKeys?, addNewKeys?, includeDue?, moreNew?, fewerNew?, newCount?, note?}，允许今天起 31 天内）；' +
             'program（生成并启用长期训练计划：input {duration?:7|14, focus?:[领域名], dailyCount?:6-10, style?:"balanced"|"sprint"|"steady"}）；' +
+            'battle（开启一局单人连战：input {count?:1-10, domain?:[领域名], tag?:标签或主题, includeNew?:boolean, timerEnabled?:boolean}，领域可用别名如 图论/DP/贪心；只生成选局预览，确认后创建并进入）；' +
             'transfer（安排迁移：input {problemKey}）；' +
             'agent（调整未来题单，只有开启自动题单调整时可自动执行）。' +
             'input 必须是 JSON 对象（不要把对象编码成字符串）。调用后只说明方案已生成等待用户确认，不能声称已经写入或生效。',
@@ -1491,7 +1546,7 @@ export class AgentService {
         '；训练领域：' +
         categoryNames.join('、') +
         '）。' +
-        '\n修改周目标、某日题单或长期训练计划等写操作必须调用 propose_change（weekly / plan / program）生成待确认方案；用户确认前不能声称已修改或已生效。' +
+        '\n修改周目标、某日题单、长期训练计划或开启连战等写操作必须调用 propose_change（weekly / plan / program / battle）生成待确认方案；用户确认前不能声称已修改或已生效。' +
         (workflow
           ? '\n当前为 ReAct 引导复盘。先 review_context → 按需要调用知识或验证材料工具 → 观察工具结果 → review_checkpoint → 等待用户。不得一次跨越阶段。阶段：' +
             stageLabels[workflow.stage] +

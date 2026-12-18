@@ -21,6 +21,7 @@ import { CodeforcesClient, SyncService, type CFClient } from './sync.js';
 import { AnalysisService } from '../shared/analysis-service.js';
 import { ContestHub } from '../shared/contest-hub.js';
 import { TrainingService } from '../shared/training-service.js';
+import { BattleService } from '../shared/battle-service.js';
 import { listAiModels } from '../shared/ai-models.js';
 import { resolveAiConfiguration } from '../shared/ai-configuration.js';
 import {
@@ -89,6 +90,7 @@ export async function buildApp(
   const luogu = new LuoguService(store, options.luogu ?? new LuoguClient());
   const hub = new ContestHub(store, sync, analysis, async () => {}, options.xcpc, atcoder);
   const training = new TrainingService(store, cf);
+  const battle = new BattleService(store);
   const aiReviewer = new AiReviewer(options.aiFetch);
   const learning = new LearningService(store, aiReviewer);
   const planning = new PlanningService(store);
@@ -135,6 +137,16 @@ export async function buildApp(
     method: ['GET', 'POST'],
     url: '/api/learning/:action',
     handler: async (req) => learning.route(req.params.action, req.method, req.body),
+  });
+  app.get('/api/training/battle', async (req) =>
+    battle.route('', 'GET', undefined, req.query as Record<string, string>),
+  );
+  app.post('/api/training/battle', async (req) => battle.route('', 'POST', req.body));
+  app.route<{ Params: { '*': string } }>({
+    method: ['GET', 'POST'],
+    url: '/api/training/battle/*',
+    handler: async (req) =>
+      battle.route(req.params['*'], req.method, req.body, req.query as Record<string, string>),
   });
   const aiConfig = (): AiConfig | null => {
     const raw = store.externalGet(AI_CONFIG_NAMESPACE, AI_CONFIG_KEY);

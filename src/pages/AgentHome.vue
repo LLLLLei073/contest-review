@@ -81,13 +81,34 @@ const {
   send,
   stop,
   retry,
-  decide,
+  decide: decideProposal,
   savePreferences,
   saveMemory,
   removeMemory,
   renameSession,
   removeSession,
 } = chat;
+
+/** 确认智能体提案；连战方案创建成功后直接进入该局。 */
+async function decide(id: string, approve: boolean) {
+  const record = await decideProposal(id, approve);
+  if (
+    !record ||
+    record.kind !== 'proposal' ||
+    record.status !== 'applied' ||
+    record.action !== 'battle'
+  )
+    return;
+  try {
+    const result = record.result ? (JSON.parse(record.result) as Record<string, unknown>) : null;
+    const entry = typeof result?.['入口'] === 'string' ? result['入口'] : '';
+    if (entry.startsWith('/battle')) await router.push(entry);
+    else if (typeof result?.['连战编号'] === 'string')
+      await router.push({ path: '/battle', query: { session: result['连战编号'] } });
+  } catch {
+    /* 已创建但结果格式异常：留在首页，可从提案卡手动进入 */
+  }
+}
 
 /** 引导复盘：只有带题目 / 比赛上下文时才有意义。 */
 const guided = ref(false);
@@ -195,7 +216,13 @@ watch(dataRevision, () => {
 });
 
 /** 首页示例话术：只填充输入框，不跳转、不自动发送。 */
-const suggestions = ['今天该练什么', '把到期的题排出来', '把这周目标换成图论', '帮我排一份 7 天训练计划'];
+const suggestions = [
+  '今天该练什么',
+  '开一局图论连战',
+  '把到期的题排出来',
+  '把这周目标换成图论',
+  '帮我排一份 7 天训练计划',
+];
 const PLAN_ADJUST_PROMPT = '把本周目标改成图论专项';
 const composer = ref<HTMLTextAreaElement | null>(null);
 function useSuggestion(text: string) {
@@ -433,6 +460,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <nav class="home-shortcuts" aria-label="快捷入口">
+            <RouterLink to="/battle">连战</RouterLink>
             <RouterLink to="/today">今日训练</RouterLink>
             <RouterLink to="/problems">错题本</RouterLink>
             <RouterLink to="/contests">比赛复盘</RouterLink>

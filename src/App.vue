@@ -73,7 +73,7 @@ onUnmounted(() => {
   window.removeEventListener('astra:run-tool', onRunTool);
 });
 
-/* ---- 底部三段导航：今日 / 错题 / 我的 ---- */
+/* ---- 底部三段导航：今日 / 连战 / 我的 ---- */
 const tabRoutes = navigation.map((item) => item.to);
 const showTabBar = () => tabRoutes.includes(route.path);
 const tabGroup = ref<HTMLElement | null>(null);
@@ -123,6 +123,7 @@ watch(initialized, (ready) => {
 const detailTitles: Record<string, string> = {
   '/': '星澪教练',
   '/today': '今日训练',
+  '/battle': '连战',
   '/contests': '比赛复盘',
   '/problems': '错题复盘',
   '/knowledge': '知识中心',
