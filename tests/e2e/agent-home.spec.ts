@@ -435,19 +435,27 @@ test('agent plan, weekly goal and program proposals preview first, then update h
   const confirmLatest = async (label: string, preview: RegExp) => {
     const card = page.locator('.astra-proposal').last();
     await expect(card).toContainText(label);
-    await expect(card.locator('pre').first()).toContainText(preview);
+    // 提案卡主视图是人话结构：中文标签 + 前后对照，不出现 JSON 原文。
+    const view = card.getByTestId('proposal-view');
+    await expect(view).toContainText(preview);
+    await expect(view).not.toContainText('{');
+    await expect(card.getByTestId('proposal-raw').locator('pre').first()).toBeHidden();
     await expect(card).toContainText('待确认');
     await card.getByRole('button', { name: '确认执行', exact: true }).click();
     await expect(card).toContainText('已执行');
+    // 已执行态同样是人话摘要。
+    await expect(card.getByTestId('proposal-result')).toContainText(/已写入|已启用|已创建|执行完成/);
+    await expect(card.getByTestId('proposal-result')).not.toContainText('{');
   };
 
   // 1) 调整今日题单：提案先只预览，题单数量不变；确认后才落库并刷新首页与日历。
   await send('调题单：把今天题单里的待复盘题去掉');
   const planCard = page.locator('.astra-proposal').last();
   await expect(planCard).toContainText('调整每日题单');
-  await expect(planCard.locator('pre').first()).toContainText('修改前');
-  await expect(planCard.locator('pre').first()).toContainText('修改后');
-  await expect(planCard.locator('pre').first()).toContainText('Task 2500D');
+  const planView = planCard.getByTestId('proposal-view');
+  await expect(planView).toContainText('修改前');
+  await expect(planView).toContainText('修改后');
+  await expect(planView).toContainText('Task 2500D');
   await expect(bar).toContainText(/复习\s*3/);
   await confirmLatest('调整每日题单', /修改后/);
   await expect(bar).toContainText(/复习\s*2/);
@@ -463,8 +471,9 @@ test('agent plan, weekly goal and program proposals preview first, then update h
   // 2) 修改本周目标：别名归一为正式领域名，确认后日历概览更新。
   await send('换图论：把这周目标改成图论');
   const weeklyCard = page.locator('.astra-proposal').last();
-  await expect(weeklyCard.locator('pre').first()).toContainText('图与树');
-  await expect(weeklyCard.locator('pre').first()).toContainText('专注');
+  const weeklyView = weeklyCard.getByTestId('proposal-view');
+  await expect(weeklyView).toContainText('图与树');
+  await expect(weeklyView).toContainText('专注');
   await expect(dialog).toHaveCount(0);
   await confirmLatest('更新本周目标', /专注/);
   await trigger.click();
@@ -474,7 +483,7 @@ test('agent plan, weekly goal and program proposals preview first, then update h
   // 3) 启用 7 天长期训练计划：确认前不落草稿/计划，确认后首页出现计划日并进入日历。
   await send('七天计划：帮我排一份 7 天训练计划');
   const programCard = page.locator('.astra-proposal').last();
-  await expect(programCard.locator('pre').first()).toContainText('生成 7 天训练计划');
+  await expect(programCard.getByTestId('proposal-view')).toContainText('生成 7 天训练计划');
   await confirmLatest('启用长期训练计划', /生成 7 天训练计划/);
   await expect(bar.locator('.home-today-bar__program')).toContainText(/计划 D\d/);
   await trigger.click();

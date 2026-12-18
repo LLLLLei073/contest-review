@@ -834,6 +834,11 @@ test('agent proposes a battle without writing, then creates and returns the entr
     }))
       events.push(event);
     assert.equal(events.at(-1)?.type, 'complete');
+    // 提案事件给聊天流的是人话摘要，不是原始 JSON。
+    const proposalEvent = events.find((event) => event.type === 'proposal');
+    assert.ok(proposalEvent?.text);
+    assert.match(proposalEvent.text, /^方案已生成：/);
+    assert.ok(!/[{}[\]"]/.test(proposalEvent.text), '提案事件文本不应是原始 JSON');
 
     const proposal = service
       .records()

@@ -18,6 +18,7 @@ import { PlanAdjustService } from './plan-adjust-service.js';
 import { ProgramService } from './program-service.js';
 import { BattleService, battleConfigSchema } from './battle-service.js';
 import { normalizeWeeklyGoalInput } from './weekly.js';
+import { proposalChatText } from './proposal-view.js';
 import { monthlyReport, monthlyQuerySchema } from './monthly-report.js';
 import { contestPerformance } from './contest-performance.js';
 import { buildInsights } from './insights.js';
@@ -1486,7 +1487,7 @@ export class AgentService {
               return this.task('agent', { automatic: true }, controller.signal);
             const p = await this.proposal(r, action, payload, controller.signal);
             if (workflow) workflows.proposal(workflow.id, data.requestId, p.id);
-            emit({ type: 'proposal', id: p.id, text: p.preview });
+            emit({ type: 'proposal', id: p.id, text: proposalChatText(action, p.preview) });
             await this.persist();
             return { proposalId: p.id, status: 'pending', message: '等待用户确认，尚未执行' };
           }),

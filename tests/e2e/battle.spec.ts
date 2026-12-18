@@ -259,9 +259,13 @@ test('agent battle proposal previews without writing, then confirms and enters t
   const proposal = page.locator('.astra-proposal').filter({ hasText: '开启连战' }).last();
   await expect(proposal).toBeVisible();
   await expect(proposal).toContainText('待确认');
-  await expect(proposal.locator('pre').first()).toContainText('图与树');
-  await expect(proposal.locator('pre').first()).toContainText('修改前');
-  await expect(proposal.locator('pre').first()).toContainText('到期复习');
+  const proposalView = proposal.getByTestId('proposal-view');
+  await expect(proposalView).toContainText('图与树');
+  await expect(proposalView).toContainText('到期复习');
+  await expect(proposalView).toContainText('题目来源');
+  // 主视图只出人话：没有 JSON 符号，原始数据默认折叠。
+  await expect(proposalView).not.toContainText('{');
+  await expect(proposal.getByTestId('proposal-raw').locator('pre').first()).toBeHidden();
   // 确认前不创建、不进入连战。
   await expect(page.getByTestId('battle-question')).toHaveCount(0);
   await expect(page).toHaveURL(/\/$/);
