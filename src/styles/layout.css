@@ -606,6 +606,10 @@ svg {
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
 }
+/* 只在窄屏出现的补充文字：页头已经写着标题时，主体里用它补回被收掉的细节（如题量）。 */
+.mobile-only {
+  display: none;
+}
 .heading-count {
   font-family: Consolas, monospace;
   font-size: 17px;
@@ -3327,8 +3331,57 @@ details[open] > :not(summary) {
   .workspace main {
     padding: 12px var(--space-3) 18px;
   }
-  .profile-chip > span:not(.avatar) {
+  /* 窄屏页头只留「返回 + 页名 + 账号入口」。账号首字母（K）只是桌面信息，
+     窄屏换成通用账号图形；「更多」是 ⌘K 命令面板，属桌面入口，窄屏不占位。 */
+  .view-header {
+    justify-content: flex-start;
+    gap: var(--space-2);
+  }
+  .view-header__more {
     display: none;
+  }
+  .profile-chip .avatar {
+    display: none;
+  }
+  .profile-chip__glyph {
+    display: block;
+  }
+  /* 账号名不再露出，但留给读屏：这个入口的名字要说得清。 */
+  .profile-chip > span:not(.avatar) {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+  /* 触屏目标：页头里的返回与账号都要够大，手指才点得准。
+     「更多」在窄屏是隐藏的，不能被这条规则重新打开。 */
+  .view-header .icon-button:not(.view-header__more),
+  .view-header .profile-chip {
+    min-width: 36px;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  /* 页头已经写着页名，主体里的大标题就只留给读屏：避免「页头标题 + 巨大 H1」
+     两层同样的字。只针对有页头的二级页；首页、连战、我的没有页头，标题照常显示。 */
+  .app-shell:has(.view-header) .page-head h1 {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+  .mobile-only {
+    display: inline;
+  }
+  /* 部署平台在右下角叠了一个删不掉的浮标：没有底部导航的二级页留出安全内边距，
+     别让它压住最后一行内容。 */
+  .app-shell:not(:has(.tab-bar)) .workspace main {
+    padding-bottom: 92px;
   }
   .page-head {
     margin-bottom: var(--space-3);

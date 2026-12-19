@@ -244,7 +244,7 @@ async function add() {
       <h1>
         错题库<span class="heading-count">{{ total }}</span>
       </h1>
-      <p>留下失败的轨迹，也留下理解的过程。</p>
+      <p><span class="mobile-only">共 {{ total }} 题 · </span>留下失败的轨迹，也留下理解的过程。</p>
     </div>
     <div class="button-row">
       <button class="primary" :disabled="!settings.activeHandle" @click="showAdd = true">

@@ -125,7 +125,7 @@ const detailTitles: Record<string, string> = {
   '/today': '今日训练',
   '/battle': '连战',
   '/contests': '比赛复盘',
-  '/problems': '错题复盘',
+  '/problems': '错题库',
   '/knowledge': '知识中心',
   '/statistics': '训练统计',
   '/insights': '数据中心',
@@ -159,33 +159,47 @@ function goBack() {
             <path d="M14.5 5.5 8 12l6.5 6.5" />
           </svg>
         </button>
-        <strong>{{ detailTitle() }}</strong>
-        <RouterLink to="/settings?view=accounts" class="profile-chip">
-          <span class="avatar">{{
-            settings.activeHandle
-              ? settings.activeHandle[0].toUpperCase()
-              : settings.activeAtcoder
-                ? 'A'
-                : settings.xcpcPlayer
-                  ? 'X'
-                  : 'CF'
-          }}</span
-          ><span :title="accountScope">{{ accountScope || '绑定账号' }}</span>
-        </RouterLink>
-        <button class="icon-button" aria-label="更多入口" @click="palette?.open()">
-          <svg
-            class="view-header__icon"
-            :viewBox="MARK_VIEWBOX"
-            fill="none"
-            :stroke-width="MARK_STROKE"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M6 12h.01M12 12h.01M18 12h.01" />
-          </svg>
-        </button>
+        <strong class="view-header__title">{{ detailTitle() }}</strong>
+        <div class="view-header__actions">
+          <RouterLink to="/settings?view=accounts" class="profile-chip">
+            <span class="avatar">{{
+              settings.activeHandle
+                ? settings.activeHandle[0].toUpperCase()
+                : settings.activeAtcoder
+                  ? 'A'
+                  : settings.xcpcPlayer
+                    ? 'X'
+                    : 'CF'
+            }}</span>
+            <svg
+              class="profile-chip__glyph"
+              :viewBox="MARK_VIEWBOX"
+              fill="none"
+              :stroke-width="MARK_STROKE"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path v-for="(d, index) in navMarks.me" :key="index" :d="d" />
+            </svg>
+            <span :title="accountScope">{{ accountScope || '绑定账号' }}</span>
+          </RouterLink>
+          <button class="icon-button view-header__more" aria-label="更多入口" @click="palette?.open()">
+            <svg
+              class="view-header__icon"
+              :viewBox="MARK_VIEWBOX"
+              fill="none"
+              :stroke-width="MARK_STROKE"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M6 12h.01M12 12h.01M18 12h.01" />
+            </svg>
+          </button>
+        </div>
       </header>
       <main id="main-content" tabindex="-1">
         <p v-if="!initialized" role="status">正在打开训练空间…</p>
@@ -362,6 +376,26 @@ function goBack() {
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-3) 0 var(--space-2);
+}
+/* 页名在窄屏是唯一可见的标题：过长时截断，不把返回键挤出屏幕。 */
+.view-header__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 右侧动作收成一组：窄屏整组隐藏，宽屏仍按原来的左右分栏排布。 */
+.view-header__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+}
+/* 窄屏用的账号图形：宽屏仍显示账号首字母与账号名，图形只在窄屏出现。 */
+.profile-chip__glyph {
+  display: none;
+  width: 20px;
+  height: 20px;
 }
 .view-header__icon {
   width: 20px;
