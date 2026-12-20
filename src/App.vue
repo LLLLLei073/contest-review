@@ -31,6 +31,11 @@ onMounted(async () => {
   await nextTick();
   // 导航不等待初始化：底部三段先出现，用户随时可以换页。
   measureTab(true);
+  // 平台浮标让位：窄屏底部导航要先知道右下角被占了多宽。
+  syncPlatformBadgeSafeArea();
+  window.addEventListener('resize', syncPlatformBadgeSafeArea);
+  // 字体落地后浮标文字宽度才最终确定，量一次再校准。
+  if (document.fonts) document.fonts.ready.then(() => syncPlatformBadgeSafeArea()).catch(() => {});
   // 版本自检：发现自己不是最新版时提示刷新（离线时静默）。
   stopUpdateWatcher = startUpdateWatcher();
   try {
@@ -71,6 +76,8 @@ onUnmounted(() => {
   stopUpdateWatcher?.();
   clearInterval(poll);
   window.removeEventListener('astra:run-tool', onRunTool);
+  window.removeEventListener('resize', syncPlatformBadgeSafeArea);
+  badgeObserver?.disconnect();
 });
 
 /* ---- 底部三段导航：今日 / 连战 / 我的 ---- */
@@ -109,6 +116,40 @@ watch(tabGroup, (group) => {
   tabObserver.observe(group);
 });
 onUnmounted(() => tabObserver?.disconnect());
+
+/* ---- 平台浮标让位：窄屏底部导航给右下角的固定浮标留出宽度 ----
+   托管平台会在页面右下角注入一个固定浮标（「Created by MiniMax Code」署名）。
+   浮标删不掉也不改形，而窄屏上它正好落在底部导航右侧两项上。这里只量出它实际
+   从右边缘占掉多宽，写进 CSS 变量让导航在右侧让出这段；平台没有注入浮标时
+   变量会被清掉，布局与改动前完全一致（桌面宽度下这条规则本来也不生效）。 */
+const PLATFORM_BADGE_ID = 'minimax-floating-ball';
+let badgeObserver: ResizeObserver | undefined;
+
+function syncPlatformBadgeSafeArea() {
+  const root = document.documentElement;
+  badgeObserver?.disconnect();
+  badgeObserver = undefined;
+  const badge = document.getElementById(PLATFORM_BADGE_ID);
+  if (!badge) {
+    root.style.removeProperty('--platform-badge-safe');
+    return;
+  }
+  const apply = () => {
+    const rect = badge.getBoundingClientRect();
+    if (!rect.width) {
+      root.style.removeProperty('--platform-badge-safe');
+      return;
+    }
+    // 浮标从右边缘往左占了多宽，导航就在右侧让出多宽，再留 8px 间隙。
+    const reserved = Math.ceil(Math.max(0, window.innerWidth - rect.left + 8));
+    root.style.setProperty('--platform-badge-safe', `${reserved}px`);
+  };
+  apply();
+  // 浮标文字宽度随字体变化，尺寸变了要重新让位。
+  badgeObserver = new ResizeObserver(apply);
+  badgeObserver.observe(badge);
+}
+
 watch(
   () => route.path,
   () => {
@@ -284,6 +325,13 @@ function goBack() {
   height: calc(var(--tab-bar-height) + var(--tab-bar-safe));
   border-top: 1px solid var(--line);
   background: var(--paper);
+}
+/* 窄屏：右下角的平台浮标是固定层，会压住导航右侧两项。
+   浮标本身不隐藏也不改形，改由导航在右侧让出它实际占掉的宽度（量测见脚本部分）。 */
+@media (max-width: 650px) {
+  .tab-bar {
+    padding-right: var(--platform-badge-safe, 0px);
+  }
 }
 /* 三项在导航条内居中成组：窄屏铺满整宽，宽屏收成一段不散开的入口。 */
 .tab-bar__group {
