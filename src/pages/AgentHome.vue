@@ -264,6 +264,10 @@ watch(
   () => [draft.value, activity.value.length, timeline.value.length] as const,
   () => {
     if (!busy.value && messages.value.length === 0) return;
+    // 窄屏首页改成整页滚动：首屏不能自动跳到底部，否则标题、计划条与七日条
+    // 会被顶出视口（宽屏是对话区自己滚，顶部本来就留在视野里）。
+    // 生成过程中仍然跟随，用户主动发送时另有强制到底部。
+    if (isNarrowHome.value && !busy.value) return;
     void nextTick(() => scrollToBottom());
   },
 );
