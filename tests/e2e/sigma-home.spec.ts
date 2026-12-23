@@ -260,26 +260,34 @@ test('mobile week strip scrolls horizontally, keeps today in view and keeps the 
   const metrics = await page.evaluate(() => {
     const track = document.querySelector<HTMLElement>('.week-strip__track')!;
     const days = [...document.querySelectorAll<HTMLElement>('.week-day')];
-    const today = document.querySelector<HTMLElement>('.week-day.is-today')!;
+    const today = document.querySelector<HTMLElement>('.week-day.is-today');
     const log = document.querySelector<HTMLElement>('.astra-log')!;
     const expand = document.querySelector<HTMLElement>('.summary-card__expand')!;
     const headline = document.querySelector<HTMLElement>('.home-headline')!;
     const t = track.getBoundingClientRect();
-    const d = today.getBoundingClientRect();
-    const first = days[0].getBoundingClientRect();
+    const d = today?.getBoundingClientRect();
     const l = log.getBoundingClientRect();
     const e = expand.getBoundingClientRect();
     const h = headline.getBoundingClientRect();
-    const before = track.scrollLeft;
+    // 断言与「今天是周几」无关：
+    // 旧写法要求 scrollLeft 变大，而周日时「今天」就是本周最后一天，
+    // 居中之后已经在尽头，scrollLeft 不再变化，必然误报。
+    // 这里只验证横条本身可滚、以及两端日期在滚到对应端点时完整可见。
+    const maxScrollLeft = track.scrollWidth - track.clientWidth;
     track.scrollLeft = track.scrollWidth;
     const after = track.scrollLeft;
+    const lastRect = days[days.length - 1]?.getBoundingClientRect();
+    const lastInViewAtEnd = !!lastRect && lastRect.left >= t.left - 1 && lastRect.right <= t.right + 1;
     track.scrollLeft = 0;
+    const firstRect = days[0]?.getBoundingClientRect();
+    const firstInViewAtStart = !!firstRect && firstRect.left >= t.left - 1 && firstRect.right <= t.right + 1;
     return {
-      scrollable: track.scrollWidth > track.clientWidth,
-      scrolled: after > before,
+      scrollable: maxScrollLeft > 0,
+      reachedEnd: after >= maxScrollLeft - 1,
       pageOverflow: document.documentElement.scrollWidth - innerWidth,
-      todayInView: d.left >= t.left - 1 && d.right <= t.right + 1,
-      mondayInView: first.left >= t.left - 1,
+      todayInView: !!d && d.left >= t.left - 1 && d.right <= t.right + 1,
+      firstInViewAtStart,
+      lastInViewAtEnd,
       logAtTop: log.scrollTop === 0,
       expandInLog: e.top >= l.top - 1 && e.bottom <= l.bottom + 1,
       headlineHeight: h.height,
@@ -288,10 +296,11 @@ test('mobile week strip scrolls horizontally, keeps today in view and keeps the 
     };
   });
   expect(metrics.scrollable).toBe(true);
-  expect(metrics.scrolled).toBe(true);
+  expect(metrics.reachedEnd).toBe(true);
   expect(metrics.pageOverflow).toBeLessThanOrEqual(1);
   expect(metrics.todayInView).toBe(true);
-  expect(metrics.mondayInView).toBe(true);
+  expect(metrics.firstInViewAtStart).toBe(true);
+  expect(metrics.lastInViewAtEnd).toBe(true);
   expect(metrics.logAtTop).toBe(true);
   expect(metrics.expandInLog).toBe(true);
   // 移动端标题保持单行，不把卡片挤出首屏。

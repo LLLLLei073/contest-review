@@ -261,7 +261,9 @@ const stickTarget = computed<HTMLElement | null>(() =>
 const { scrollToBottom } = useStickToBottom(stickTarget);
 onBeforeUnmount(() => narrowHome.removeEventListener('change', onNarrowHomeChange));
 watch(
-  () => [draft.value, activity.value.length, timeline.value.length] as const,
+  // proposals 也算：提案卡现在排在对话区末尾，卡片落地时要把对话区带到底部，
+  // 否则新到的卡片会落在折线以下（提案本身不带正文变化时也必须跟）。
+  () => [draft.value, activity.value.length, timeline.value.length, proposals.value.length] as const,
   () => {
     if (!busy.value && messages.value.length === 0) return;
     // 窄屏首页改成整页滚动：首屏不能自动跳到底部，否则标题、计划条与七日条
@@ -677,6 +679,17 @@ onBeforeUnmount(() => {
             }}
           </div>
         </template>
+
+        <!--
+          提案卡跟对话同属一个滚动区。
+          它原本排在 .astra-log 之外：在「整屏应用壳」的 flex 列里按内容高度占位，
+          把对话框内容撑到视口之外，于是卡片尾部与输入框一起被 overflow:hidden 裁掉
+          （桌面端尤其明显：输入框落在 y 1611–1700，而视口只有 900 高）。
+          放进对话区后，卡片随对话一起滚动，桌面输入栏照旧常驻底部。
+        -->
+        <template v-if="aiReady">
+          <ProposalCard v-for="p in proposals" :key="p.id" :proposal="p" :busy="busy" @decide="decide" />
+        </template>
       </div>
 
       <nav class="home-chips" aria-label="快捷操作">
@@ -701,7 +714,6 @@ onBeforeUnmount(() => {
       </nav>
 
       <template v-if="aiReady">
-        <ProposalCard v-for="p in proposals" :key="p.id" :proposal="p" :busy="busy" @decide="decide" />
         <form class="astra-composer" @submit.prevent="submit">
           <label class="sr-only" for="astra-home-input">发送给星澪的消息</label>
           <div class="astra-composer__box">
