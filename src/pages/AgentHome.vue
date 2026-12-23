@@ -242,7 +242,24 @@ function fillPlanAdjustment() {
  * 首屏只加载了只读概况（还没有用户消息）时不滚动，让复盘正文与小结卡留在视野里。
  */
 const logEl = ref<HTMLElement | null>(null);
-const { scrollToBottom } = useStickToBottom(logEl);
+/**
+ * 贴底滚动的目标。
+ *
+ * 宽屏首页是「整屏应用壳」：对话区 .astra-log 自己滚，滚底跟随的就是它。
+ * 窄屏首页改成整页滚动（见 styles/chat.css 的窄屏覆盖），滚动容器变成文档，
+ * 这时滚底跟随要换成文档，否则生成中的新输出不会跟着视口走。
+ */
+const narrowHome = window.matchMedia('(max-width: 650px)');
+const isNarrowHome = ref(narrowHome.matches);
+const onNarrowHomeChange = (event: MediaQueryListEvent) => {
+  isNarrowHome.value = event.matches;
+};
+narrowHome.addEventListener('change', onNarrowHomeChange);
+const stickTarget = computed<HTMLElement | null>(() =>
+  isNarrowHome.value ? ((document.scrollingElement as HTMLElement | null) ?? null) : logEl.value,
+);
+const { scrollToBottom } = useStickToBottom(stickTarget);
+onBeforeUnmount(() => narrowHome.removeEventListener('change', onNarrowHomeChange));
 watch(
   () => [draft.value, activity.value.length, timeline.value.length] as const,
   () => {

@@ -222,6 +222,53 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* 窄屏：首页不再做「整屏固定壳」，改成整页自然滚动。
+   固定壳的算式只在「对话区是唯一长内容」时成立：提案卡这类长内容排在 .astra-log
+   之外，flex 收缩会把 .astra-log 压成一条缝，长内容被 overflow:hidden 裁掉，
+   而外层 overflow:hidden 又让整页划不动——手机上看不到提案卡的完整列表。
+   窄屏改为整页滚动：顶部计划条与七日条随内容滚走（不遮挡正文），
+   输入栏吸在底部导航正上方，底部导航常驻且预留了等高的安全留白。 */
+@media (max-width: 650px) {
+  .app-shell:has(.tab-bar):has(.astra-layout) {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+  .app-shell:has(.tab-bar):has(.astra-layout) .workspace {
+    height: auto;
+    min-height: 100vh;
+    padding-bottom: var(--tab-bar-space);
+  }
+  .app-shell:has(.tab-bar):has(.astra-layout) .workspace main {
+    display: block;
+    min-height: 0;
+    padding: 0;
+  }
+  .app-shell:has(.tab-bar):has(.astra-layout) .astra-layout {
+    display: block;
+    min-height: 0;
+    align-items: stretch;
+    grid-template-rows: none;
+  }
+  .app-shell:has(.tab-bar):has(.astra-layout) .astra-dialog {
+    display: block;
+    min-height: 0;
+    overflow: visible;
+  }
+  .app-shell:has(.tab-bar):has(.astra-layout) .astra-log {
+    flex: none;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+  /* 输入栏常驻在导航条正上方：吸底时要有不透明底色，正文才不会被它透出来。
+     底色取页面底色（--canvas），不取卡片底色（--paper），否则会多一条白带。 */
+  .app-shell:has(.tab-bar):has(.astra-layout) .home-shell .astra-composer {
+    position: sticky;
+    bottom: calc(var(--tab-bar-height) + var(--tab-bar-safe));
+    background: var(--canvas);
+  }
+}
 /* 首页输入栏深色形态：圆角输入容器 + 圆形发送按钮，贴近 Sigma 截图。 */
 :root[data-theme='dark'] .home-shell .astra-composer__box textarea {
   padding: 12.5px 56px 12px 18px;

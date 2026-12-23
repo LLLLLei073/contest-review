@@ -15,8 +15,20 @@ const BOTTOM_THRESHOLD = 48;
 export function useStickToBottom(target: Ref<HTMLElement | null>) {
   /** 用户当前是否贴在底部。 */
   let atBottom = true;
-  /** 当前挂着滚动监听的元素。 */
-  let attached: HTMLElement | null = null;
+  /** 当前挂着滚动监听的对象（元素，或整页滚动时的 document）。 */
+  let attached: EventTarget | null = null;
+
+  /**
+   * 监听挂在哪。
+   *
+   * 整页滚动时，目标是 document.scrollingElement（documentElement），但页面的
+   * scroll 事件是派发给 document 的，不挂在 documentElement 上就收不到。
+   */
+  function listenTarget(el: HTMLElement): EventTarget {
+    const doc = el.ownerDocument;
+    if (!doc) return el;
+    return el === doc.scrollingElement ? doc : el;
+  }
 
   function measure() {
     const el = target.value;
@@ -50,10 +62,14 @@ export function useStickToBottom(target: Ref<HTMLElement | null>) {
    */
   watch(
     target,
-    (el, prev) => {
-      prev?.removeEventListener('scroll', onScroll);
-      el?.addEventListener('scroll', onScroll, { passive: true });
-      attached = el;
+    (el) => {
+      attached?.removeEventListener('scroll', onScroll);
+      attached = null;
+      if (el) {
+        const listener = listenTarget(el);
+        listener.addEventListener('scroll', onScroll, { passive: true });
+        attached = listener;
+      }
       measure();
     },
     { immediate: true, flush: 'post' },
