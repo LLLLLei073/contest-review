@@ -71,7 +71,7 @@ test('page content and toasts stay clear of the tab bar', async ({ page }, info)
   ]) {
     await page.setViewportSize({ width, height });
     await page.goto(target);
-    await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
+    await expect(page.locator('.home-welcome')).toContainText('欢迎');
     const bar = (await page.locator('.tab-bar').boundingBox())!;
     const spacing = await page.evaluate(() => {
       const ws = document.querySelector('.workspace')!;

@@ -117,7 +117,7 @@ test('Astra chat, streamed tools, managed memory, account isolation and offline 
   await acceptConfirm(page);
   await expect(page.locator('.profile-chip')).toContainText('astra_browser');
   await page.goto(target('/coach'));
-  await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
+  await expect(page.locator('.home-welcome')).toContainText('欢迎');
   await page.getByLabel('发送给星澪的消息').fill('请记住：我更喜欢先讲直觉再讲证明');
   await page.getByRole('button', { name: '发送', exact: true }).click();
   await expect(page.locator('.astra-message.assistant')).toContainText('星澪已查询真实学习记录');
@@ -177,6 +177,8 @@ test('Astra chat, streamed tools, managed memory, account isolation and offline 
   await page.getByRole('button', { name: '绑定用户名', exact: true }).click();
   await expect(page.locator('.profile-chip')).toContainText('astra_other');
   await page.goto(target('/coach'));
-  await expect(page.locator('.astra-message')).toHaveCount(0);
+  // 换账号后没有对话：空态只有「欢迎」这一句，不带任何历史消息。
+  await expect(page.locator('.astra-message:not(.home-welcome)')).toHaveCount(0);
+  await expect(page.locator('.home-welcome')).toContainText('欢迎');
   expect(errors).toEqual([]);
 });

@@ -218,19 +218,11 @@ test('battle runs from lobby to result on mobile, saves the share card and flows
   await expect(page.getByText('结算卡已保存为图片').first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
-  // 首页小结卡的「今日连战」同步计入。
+  // M6：首页撤下今日概览（小结卡整体不再渲染），空态只剩一句「欢迎」。
   await page.goto(url('/'));
-  await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
-  const card = page.getByTestId('today-summary-card');
-  await expect(card).toBeVisible();
-  await card.getByRole('button', { name: '展开今日训练小结' }).click();
-  const battleSection = card.getByRole('region', { name: '今日连战' });
-  await expect(battleSection).toBeVisible();
-  await expect(battleSection).toContainText('1 场 · 完成 3/3 题 · 得分 150');
-  const battleLink = battleSection.locator('.tsc-battles__link');
-  await expect(battleLink).toContainText('图与树');
-  await expect(battleLink).toContainText('3/3 题');
-  await expect(battleLink).toHaveAttribute('href', /\/battle\?session=/);
+  await expect(page.locator('.home-welcome')).toContainText('欢迎');
+  await expect(page.getByTestId('today-summary-card')).toHaveCount(0);
+  await expect(page.locator('.home-today-bar')).toHaveCount(0);
 
   // 「我的」页保留错题库二级入口；移动端无需键盘即可到达。
   await page.goto(url('/my'));
@@ -253,7 +245,7 @@ test('agent battle proposal previews without writing, then confirms and enters t
   const url = (path: string) => (pages ? './#' + path : path);
 
   await page.goto(url('/'));
-  await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
+  await expect(page.locator('.home-welcome')).toContainText('欢迎');
   await page.getByLabel('发送给星澪的消息').fill('开一局图论连战');
   await page.getByRole('button', { name: '发送', exact: true }).click();
   const proposal = page.locator('.astra-proposal').filter({ hasText: '开启连战' }).last();

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ChevronRight, Send, Square, X } from 'lucide-vue-next';
+import { ChevronRight, History, Send, Square, X } from 'lucide-vue-next';
 import { api, dataRevision, settings } from '../api';
 import { refreshToLatest, updateAvailable } from '../app-version';
 import { useAgentChat } from '../agent/useAgentChat';
@@ -15,9 +15,7 @@ import SessionList from '../components/agent/SessionList.vue';
 import ToolTrace from '../components/agent/ToolTrace.vue';
 import GuidedReview from '../components/review/GuidedReview.vue';
 import HomeCalendar from '../components/home/HomeCalendar.vue';
-import HomeBriefing from '../components/home/HomeBriefing.vue';
 import HomeWeekStrip from '../components/home/HomeWeekStrip.vue';
-import TodaySummaryCard from '../components/home/TodaySummaryCard.vue';
 import { MARK_STROKE, MARK_VIEWBOX, aiMark } from '../brand/marks';
 import { knowledgeCards } from '../../shared/knowledge';
 import { monthGridRange, type HomeCalendarPayload } from '../../shared/home-calendar';
@@ -215,20 +213,8 @@ watch(dataRevision, () => {
   }, 120);
 });
 
-/** 首页示例话术：只填充输入框，不跳转、不自动发送。 */
-const suggestions = [
-  '今天该练什么',
-  '开一局图论连战',
-  '把到期的题排出来',
-  '把这周目标换成图论',
-  '帮我排一份 7 天训练计划',
-];
 const PLAN_ADJUST_PROMPT = '把本周目标改成图论专项';
 const composer = ref<HTMLTextAreaElement | null>(null);
-function useSuggestion(text: string) {
-  input.value = text;
-  void nextTick(() => composer.value?.focus());
-}
 /** 「调整计划」chip：把一句可执行指令填进输入框，由用户决定是否发送。 */
 function fillPlanAdjustment() {
   input.value = PLAN_ADJUST_PROMPT;
@@ -239,7 +225,7 @@ function fillPlanAdjustment() {
  * 自动滚到底部：生成过程中正文不断变长，视口要跟着走。
  *
  * 只在用户本来就在底部时跟随——他主动上滚看历史时不该被拽回来。
- * 首屏只加载了只读概况（还没有用户消息）时不滚动，让复盘正文与小结卡留在视野里。
+ * 空态（还没有用户消息）不滚动：那时只有一句欢迎，停在顶部就好。
  */
 const logEl = ref<HTMLElement | null>(null);
 /**
@@ -260,16 +246,46 @@ const stickTarget = computed<HTMLElement | null>(() =>
 );
 const { scrollToBottom } = useStickToBottom(stickTarget);
 onBeforeUnmount(() => narrowHome.removeEventListener('change', onNarrowHomeChange));
+/**
+ * 空态：没有对话、没有提案、也没在生成。
+ *
+ * 空态只留一句「欢迎」；今日概览（简报、小结卡、行动块）不参与空态呈现。
+ */
+const isEmpty = computed(
+  () =>
+    !guided.value &&
+    messages.value.length === 0 &&
+    proposals.value.length === 0 &&
+    !busy.value &&
+    !draft.value,
+);
+/**
+ * 进入首页直接定位到最新一条消息。
+ *
+ * 只做一次：进入后用户自己上滑看历史，就不再把他拽回底部。
+ * 空态没有可定位的内容，停在顶部。
+ */
+const jumpedToLatest = ref(false);
+watch(
+  () => messages.value.length,
+  (count) => {
+    if (jumpedToLatest.value || count === 0) return;
+    jumpedToLatest.value = true;
+    void nextTick(() => {
+      scrollToBottom(true);
+      // 字体与图片落位会改变高度，版式稳定后再校正一次。
+      requestAnimationFrame(() => scrollToBottom(true));
+    });
+  },
+  { immediate: true, flush: 'post' },
+);
 watch(
   // proposals 也算：提案卡现在排在对话区末尾，卡片落地时要把对话区带到底部，
   // 否则新到的卡片会落在折线以下（提案本身不带正文变化时也必须跟）。
   () => [draft.value, activity.value.length, timeline.value.length, proposals.value.length] as const,
   () => {
+    // 空态不滚动：只有一句欢迎，没有要跟随的输出。
     if (!busy.value && messages.value.length === 0) return;
-    // 窄屏首页改成整页滚动：首屏不能自动跳到底部，否则标题、计划条与七日条
-    // 会被顶出视口（宽屏是对话区自己滚，顶部本来就留在视野里）。
-    // 生成过程中仍然跟随，用户主动发送时另有强制到底部。
-    if (isNarrowHome.value && !busy.value) return;
     void nextTick(() => scrollToBottom());
   },
 );
@@ -308,7 +324,9 @@ async function startChat() {
   if (chatStarted) return;
   chatStarted = true;
   await load();
-  await refreshBriefing();
+  // 空态只留一句「欢迎」：首屏概况不自动铺开（那还是一句今日文案）。
+  // 真的有对话时照旧把概况接上来，智能体回答时也随时可以自己调这个工具。
+  if (messages.value.length > 0) await refreshBriefing();
 }
 
 async function detectStatus() {
@@ -382,81 +400,61 @@ onBeforeUnmount(() => {
 
   <div class="astra-layout home-shell">
     <section class="astra-dialog" aria-label="星澪对话">
-      <header class="home-topbar">
-        <div class="home-topbar__title">
-          <h1 class="home-headline">{{ headlineTitle }}</h1>
+      <!--
+        固定头部：计划标题 + 进度 + 日历 + 历史对话，下面接七日条。
+        窄屏整页滚动时它吸在视口顶端，正文从它下面滑过；背景不透明并带一条
+        底边线，滚过去的文字不会透上来叠字。桌面端保持原来的静态排布。
+      -->
+      <header class="home-header">
+        <div class="home-topbar">
+          <div class="home-topbar__title">
+            <h1 class="home-headline">{{ headlineTitle }}</h1>
+          </div>
+          <div class="home-topbar__actions">
+            <button
+              class="home-history"
+              type="button"
+              aria-label="历史对话"
+              title="历史对话"
+              @click="historyPanel = true"
+            >
+              <History :size="16" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              class="home-progress"
+              data-testid="home-progress"
+              :aria-label="progressAria"
+              :title="overview?.headline.progressLabel"
+              @click="openCalendar()"
+            >
+              <span class="home-progress__num">{{ headlinePercent }}</span>
+              <span class="home-progress__meta">
+                <small>%</small>
+                <span>{{ progressLabel }}</span>
+              </span>
+              <ChevronRight :size="16" aria-hidden="true" />
+            </button>
+            <HomeCalendar
+              ref="calendarRef"
+              v-model:month="calendarMonth"
+              :payload="calendar"
+              :loading="calendarLoading"
+              :error="calendarError"
+              @retry="loadCalendar"
+            />
+            <RouterLink class="home-topbar__link" to="/today">今日训练</RouterLink>
+          </div>
         </div>
-        <div class="home-topbar__actions">
-          <button
-            type="button"
-            class="home-progress"
-            data-testid="home-progress"
-            :aria-label="progressAria"
-            :title="overview?.headline.progressLabel"
-            @click="openCalendar()"
-          >
-            <span class="home-progress__num">{{ headlinePercent }}</span>
-            <span class="home-progress__meta">
-              <small>%</small>
-              <span>{{ progressLabel }}</span>
-            </span>
-            <ChevronRight :size="16" aria-hidden="true" />
-          </button>
-          <HomeCalendar
-            ref="calendarRef"
-            v-model:month="calendarMonth"
-            :payload="calendar"
-            :loading="calendarLoading"
-            :error="calendarError"
-            @retry="loadCalendar"
+
+        <div class="home-week">
+          <HomeWeekStrip
+            :days="overview?.week.days ?? []"
+            :loading="overviewLoading"
+            @select="openCalendar"
           />
-          <RouterLink class="home-topbar__link" to="/today">今日训练</RouterLink>
         </div>
       </header>
-
-      <div class="home-week">
-        <HomeWeekStrip
-          :days="overview?.week.days ?? []"
-          :loading="overviewLoading"
-          @select="openCalendar"
-        />
-      </div>
-
-      <div class="home-today-bar" aria-label="今日安排">
-        <span class="home-today-bar__label">今日安排</span>
-        <template v-if="calendar">
-          <template v-if="calendar.hasOwner">
-            <span class="home-today-stat"
-              >复习 <strong>{{ calendar.todaySummary.reviewCount }}</strong></span
-            >
-            <span class="home-today-stat"
-              >新知 <strong>{{ calendar.todaySummary.newCount }}</strong></span
-            >
-            <span v-if="calendar.todaySummary.dueCount" class="home-today-stat"
-              >到期 <strong>{{ calendar.todaySummary.dueCount }}</strong></span
-            >
-            <span v-if="calendar.todaySummary.totalCount" class="home-today-bar__done"
-              >已完成 {{ calendar.todaySummary.completedCount }}/{{ calendar.todaySummary.totalCount }}</span
-            >
-            <span v-if="calendar.todaySummary.program" class="home-today-bar__program"
-              >计划 D{{ calendar.todaySummary.program.index }} ·
-              {{ calendar.todaySummary.program.theme }}</span
-            >
-          </template>
-          <span v-else class="home-today-bar__hint">绑定账号后显示今日题单与安排</span>
-        </template>
-        <span v-else-if="calendarError" class="home-today-bar__hint">今日安排读取失败</span>
-        <span v-else class="home-today-bar__hint">正在读取今日安排…</span>
-        <button
-          v-if="calendarError"
-          type="button"
-          class="home-today-bar__retry"
-          @click="loadCalendar"
-        >
-          重试
-        </button>
-        <RouterLink class="home-today-bar__link" to="/today">今日训练 →</RouterLink>
-      </div>
 
       <div v-if="blockingError" class="alert error" role="alert">
         {{ blockingError }}
@@ -464,58 +462,30 @@ onBeforeUnmount(() => {
       </div>
 
       <div ref="logEl" class="astra-log" tabindex="0" aria-label="对话消息">
-        <HomeBriefing v-if="overview?.briefing" :briefing="overview.briefing" />
-        <TodaySummaryCard v-if="overview?.card" :card="overview.card" />
+        <!--
+          空态：只留一句「欢迎」。
+          今日概览（简报、今日训练小结卡、行动块）不再占用首页，
+          有对话之后这一段整个消失，只剩对话本身。
+        -->
+        <article v-if="isEmpty" class="astra-message assistant home-welcome">
+          <p class="home-welcome__text">欢迎</p>
+        </article>
+
         <div v-if="overviewError" class="home-overview-error" role="alert">
           <span>训练总览读取失败：{{ overviewError }}</span>
           <button type="button" class="button small" @click="loadOverview">重试</button>
         </div>
-        <header class="home-lead">
-          <div class="home-lead-row">
-            <h2 class="home-lead__title">想从哪里继续？</h2>
-            <button
-              v-if="aiReady"
-              class="button small"
-              type="button"
-              @click="historyPanel = true"
-            >
-              历史对话
-            </button>
-          </div>
-          <nav class="home-shortcuts" aria-label="快捷入口">
-            <RouterLink to="/battle">连战</RouterLink>
-            <RouterLink to="/today">今日训练</RouterLink>
-            <RouterLink to="/problems">错题本</RouterLink>
-            <RouterLink to="/contests">比赛复盘</RouterLink>
-            <RouterLink to="/settings?view=backup">备份与恢复</RouterLink>
-          </nav>
-          <template v-if="aiReady">
-            <div class="home-suggestions">
-              <span
-                v-for="(phrase, index) in suggestions"
-                :key="phrase"
-                role="button"
-                tabindex="0"
-                class="home-suggestion"
-                :data-testid="`home-suggestion-${index + 1}`"
-                @click="useSuggestion(phrase)"
-                @keydown.enter.prevent="useSuggestion(phrase)"
-                @keydown.space.prevent="useSuggestion(phrase)"
-              >
-                {{ phrase }}
-              </span>
-            </div>
-            <button
-              v-if="guidedContext && current"
-              class="agent-guided-toggle"
-              type="button"
-              :disabled="busy || guidanceBusy"
-              @click="toggleGuided"
-            >
-              {{ guided ? '返回直接对话' : '切换到引导复盘' }}
-            </button>
-          </template>
-        </header>
+
+        <!-- 引导复盘切换：只在存在复盘上下文时出现，是入口不是主角。 -->
+        <button
+          v-if="aiReady && guidedContext && current"
+          class="agent-guided-toggle"
+          type="button"
+          :disabled="busy || guidanceBusy"
+          @click="toggleGuided"
+        >
+          {{ guided ? '返回直接对话' : '切换到引导复盘' }}
+        </button>
 
         <!--
           续接复盘：带 sessionId 或 ?guided=1 的深链即使未配置 AI 也能恢复已保存进度，
@@ -782,6 +752,38 @@ onBeforeUnmount(() => {
   gap: 10px;
   padding: 18px 24px 8px;
 }
+/* 历史对话入口：跟着固定头部走，首页不再有第二块「入口区」。 */
+.home-history {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background var(--motion-fast) var(--motion-out),
+    color var(--motion-fast) var(--motion-out);
+}
+.home-history:hover {
+  background: var(--home-surface-dim);
+  color: var(--ink);
+}
+/* 空态只有一句「欢迎」：一句气泡，不铺卡片、不写提示文案。 */
+.home-welcome {
+  padding: 6px 0 2px;
+}
+.home-welcome__text {
+  margin: 0;
+  font-size: clamp(14px, 1.3vw, 15px);
+  line-height: 1.6;
+  color: var(--ink);
+}
 .home-topbar__title {
   flex: 1 1 auto;
   min-width: 0;
@@ -879,58 +881,6 @@ onBeforeUnmount(() => {
   color: var(--muted);
   font-size: var(--text-sm);
 }
-.home-today-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  padding: 7px 24px;
-  border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
-  background: color-mix(in srgb, var(--surface-raised) 32%, transparent);
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.home-today-bar__label {
-  color: var(--ink);
-  font-weight: 600;
-  font-size: var(--text-xs);
-  letter-spacing: 0.04em;
-}
-.home-today-stat strong {
-  color: var(--ink);
-  font-weight: 600;
-}
-.home-today-bar__done {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.home-today-bar__program {
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--highlight);
-  font-size: var(--text-xs);
-  overflow-wrap: anywhere;
-}
-.home-today-bar__hint {
-  color: var(--muted);
-  font-size: var(--text-xs);
-}
-.home-today-bar__retry {
-  min-height: 24px;
-  padding: 2px 8px;
-  font-size: var(--text-xs);
-}
-.home-today-bar__link {
-  margin-left: auto;
-  color: var(--highlight);
-  font-size: var(--text-sm);
-  white-space: nowrap;
-}
-.home-today-bar__link:hover {
-  text-decoration: underline;
-}
 .home-lead {
   padding: 6px 0 0;
 }
@@ -949,53 +899,6 @@ onBeforeUnmount(() => {
 }
 .update-banner .icon-button {
   margin-left: auto;
-}
-.home-lead__title {
-  margin: 0;
-  font-family: inherit;
-  font-size: var(--text-lg);
-  font-weight: 650;
-  line-height: 1.35;
-  letter-spacing: 0;
-  color: var(--ink);
-}
-/* 标题与历史对话入口同一行：历史是入口，不是首屏的主角。 */
-.home-lead-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: 8px;
-}
-.home-shortcuts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  margin-bottom: 10px;
-  font-size: var(--text-sm);
-}
-.home-shortcuts a {
-  color: var(--muted);
-}
-.home-shortcuts a:hover,
-.home-shortcuts a:focus-visible {
-  color: var(--highlight);
-}
-.home-suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 14px;
-}
-.home-suggestion {
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.6;
-  cursor: pointer;
-  transition: color var(--motion-fast) var(--motion-out);
-}
-.home-suggestion:hover,
-.home-suggestion:focus-visible {
-  color: var(--highlight);
 }
 /* 横向快捷 chip：对应截图底部的胶囊入口行，窄屏可横向滑动。 */
 .home-chips {
@@ -1174,14 +1077,22 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 700px) {
   .home-topbar {
-    gap: 6px;
-    padding: 12px 16px 4px;
+    gap: 4px;
+    padding: 10px 12px 4px;
   }
-  /* 移动端标题压缩到 16px，与参照截图一致，同时保证「日常训练养成 · 连续第 N 天」单行不折。 */
+  /* 移动端标题压缩到 15px，与参照截图一致，同时保证「日常训练养成 · 连续第 N 天」单行不折。 */
   .home-headline {
-    font-size: 16px;
+    font-size: 15px;
     line-height: 1.3;
     letter-spacing: -0.015em;
+  }
+  /* 窄屏省掉进度箭头：日历按钮就在旁边，把宽度让给标题。 */
+  .home-progress > svg {
+    display: none;
+  }
+  .home-history {
+    width: 32px;
+    height: 32px;
   }
   .home-progress__num {
     font-size: 20px;
@@ -1208,20 +1119,6 @@ onBeforeUnmount(() => {
   .home-shell .astra-log {
     padding: 8px 16px 12px;
   }
-  .home-today-bar {
-    gap: 4px 8px;
-    padding: 6px 16px;
-    font-size: var(--text-xs);
-  }
-  .home-today-bar__program {
-    display: none;
-  }
-  .home-today-bar__link {
-    font-size: var(--text-xs);
-  }
-  .home-lead {
-    padding: 6px 0 0;
-  }
   .home-chips {
     padding: 4px 14px 8px;
   }
@@ -1245,10 +1142,24 @@ onBeforeUnmount(() => {
     margin: 12px 0 0;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .home-suggestion {
-    transition: none;
+/*
+ * 窄屏固定头部：标题行与七日条合成一块，吸在视口顶端。
+ * 背景不透明（页面底色）并带一条底边线，正文从它下面滑过时不会透上来叠字。
+ */
+@media (max-width: 650px) {
+  .home-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--canvas);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
   }
+  /* 窄屏是纯对话：快捷 chip 行收起（本来就被吸底输入栏压住），空态只留「欢迎」。 */
+  .home-chips {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
   .agent-mark {
     animation: none;
   }

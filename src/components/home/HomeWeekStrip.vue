@@ -303,6 +303,60 @@ function ringOffset(day: HomeWeekDay) {
   background: var(--home-surface-dim);
   animation: week-pulse 1.2s ease-in-out infinite alternate;
 }
+/*
+ * 窄屏把七日条压成一行（约 64px）：手机顶部要留给内容，
+ * 星期与日期保留，题量徽标缩小到一行以内。
+ */
+@media (max-width: 700px) {
+  .week-strip {
+    padding: 0 0 2px;
+  }
+  .week-strip__track {
+    padding: 2px 2px 4px;
+  }
+  .week-day {
+    min-height: 50px;
+    gap: 2px;
+    padding: 3px 2px 5px;
+    border-radius: 14px;
+  }
+  .week-day.is-today {
+    min-height: 56px;
+    padding-top: 4px;
+    border-radius: 16px;
+  }
+  .week-day__label {
+    font-size: 10px;
+  }
+  .week-day.is-today .week-day__label {
+    font-size: 10px;
+  }
+  .week-day__date {
+    font-size: 17px;
+  }
+  .week-day.is-today .week-day__date {
+    font-size: 19px;
+  }
+  .week-day__badge {
+    padding: 1px 5px;
+    font-size: 9px;
+  }
+  .week-day__result {
+    min-height: 13px;
+  }
+  .week-ring {
+    width: 13px;
+    height: 13px;
+  }
+  .week-day.is-today .week-day__snow {
+    top: 4px;
+    right: 4px;
+  }
+  .week-day.is-today .week-day__trophy {
+    top: 5px;
+    right: 4px;
+  }
+}
 @keyframes week-pulse {
   to {
     opacity: 0.45;

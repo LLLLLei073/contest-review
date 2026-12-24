@@ -98,7 +98,7 @@ test('retired growth branch leaves no entry, battle returns as the second tab an
   // 旧地址 /growth 仍回落首页；/battle 已恢复为连战入口（旧 ?skill= 参数被忽略）。
   await page.goto(target('/growth'));
   await expect(page).not.toHaveURL(/growth/);
-  await expect(page.getByRole('heading', { name: '想从哪里继续？' })).toBeVisible();
+  await expect(page.locator('.home-welcome')).toContainText('欢迎');
   await page.goto(target('/battle?skill=dp'));
   await expect(page).toHaveURL(/\/battle/);
   await expect(page.getByRole('heading', { name: '连战', exact: true, level: 1 })).toBeVisible();

@@ -143,7 +143,7 @@ async function restoreBackup(page: Page, pages: boolean, backup: unknown, handle
 
 const home = (pages: boolean) => (pages ? './#/' : '/');
 
-test('home renders headline, week strip, briefing, expandable today card and chips from real data', async ({
+test('home renders headline, week strip and a one-line welcome from real data', async ({
   page,
 }, info) => {
   const pages = info.project.name === 'pages';
@@ -177,34 +177,13 @@ test('home renders headline, week strip, briefing, expandable today card and chi
   await dialog.getByRole('button', { name: '关闭日历' }).click();
   await expect(dialog).toHaveCount(0);
 
-  // 智能体复盘正文：三段数据 + 引导语。
-  const briefing = page.getByTestId('home-briefing');
-  await expect(briefing).toBeVisible();
-  await expect(briefing).toContainText(/今天计划 \d+ 题/);
-  await expect(briefing).toContainText(/\d+%/);
-  await expect(briefing).toContainText('边界条件');
-  await expect(briefing).toContainText('点击下方查看');
-
-  // 今日训练小结卡：环形进度、较上次、预览与展开后的明细。
-  const card = page.getByTestId('today-summary-card');
-  await expect(card).toBeVisible();
-  await expect(card.getByRole('img', { name: /今日完成率 \d+%/ })).toBeVisible();
-  await expect(card).toContainText(/较上次 (↗|↘|持|首次)/);
-  const expand = card.getByRole('button', { name: '展开今日训练小结' });
-  await expect(expand).toHaveAttribute('aria-expanded', 'false');
-  await expand.click();
-  await expect(card.getByRole('button', { name: '收起今日训练小结' })).toHaveAttribute(
-    'aria-expanded',
-    'true',
-  );
-  const details = card.locator('#today-summary-details');
-  await expect(details).toBeVisible();
-  for (const section of ['今日题单', '重做结果', '错因分布', '下一步建议']) {
-    await expect(details.getByRole('heading', { name: section, exact: true })).toBeVisible();
-  }
-  await expect(details).toContainText('Task 2500A');
-  await card.getByRole('button', { name: '收起今日训练小结' }).click();
-  await expect(details).toHaveCount(0);
+  // 空态：只剩一句「欢迎」。今日概览（简报、小结卡、状态行、行动块）不再出现在首页。
+  await expect(page.locator('.home-welcome')).toBeVisible();
+  await expect(page.locator('.home-welcome')).toContainText('欢迎');
+  await expect(page.getByTestId('home-briefing')).toHaveCount(0);
+  await expect(page.getByTestId('today-summary-card')).toHaveCount(0);
+  await expect(page.locator('.home-today-bar')).toHaveCount(0);
+  await expect(page.locator('.home-lead')).toHaveCount(0);
 
   // 快捷 chip：两个跳转入口 + 「调整计划」填充输入框。
   await expect(page.getByRole('link', { name: /月度报告/ })).toHaveAttribute('href', /\/statistics\?view=monthly$/);
@@ -233,20 +212,20 @@ test('home follows the active program headline and stays usable when AI is not c
   await expect(progress).toHaveAttribute('title', '当前计划完成度');
   await expect(progress).toHaveAttribute('aria-label', /当前计划完成度 \d+%，打开日历与活动/);
 
-  // AI 未配置：降级提示仍在，但总览、周条、小结卡与 chips 全部可用。
+  // AI 未配置：降级提示仍在，但周条与快捷 chip 照常可用；今日概览不再出现在首页。
   await expect(page.locator('.home-degrade')).toContainText('还没有配置 AI 接口');
   await expect(page.locator('.astra-composer')).toHaveCount(0);
   await expect(page.locator('.home-suggestions')).toHaveCount(0);
-  await expect(page.getByTestId('home-briefing')).toContainText('第 1/7 天');
+  await expect(page.getByTestId('home-briefing')).toHaveCount(0);
+  await expect(page.getByTestId('today-summary-card')).toHaveCount(0);
   await expect(page.locator('.week-strip .week-day')).toHaveCount(7);
-  await expect(page.getByTestId('today-summary-card')).toBeVisible();
   await expect(page.locator('.home-chips .home-chip')).toHaveCount(3);
   await expect(page.getByTestId('chip-adjust-plan')).toHaveAttribute('href', /\/today\?view=plan$/);
   await expect(page.getByRole('link', { name: /月度报告/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /导入比赛数据/ })).toBeVisible();
 });
 
-test('mobile week strip scrolls horizontally, keeps today in view and keeps the card expander on screen', async ({
+test('mobile week strip scrolls horizontally, keeps today in view and shows the one-line welcome', async ({
   page,
 }, info) => {
   const pages = info.project.name === 'pages';
@@ -254,7 +233,7 @@ test('mobile week strip scrolls horizontally, keeps today in view and keeps the 
   await restoreBackup(page, pages, homeFixture({ ai: false }));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(home(pages));
-  await expect(page.getByTestId('today-summary-card')).toBeVisible();
+  await expect(page.locator('.home-welcome')).toContainText('欢迎');
   await expect(page.locator('.week-strip .week-day')).toHaveCount(7);
 
   const metrics = await page.evaluate(() => {
@@ -262,13 +241,12 @@ test('mobile week strip scrolls horizontally, keeps today in view and keeps the 
     const days = [...document.querySelectorAll<HTMLElement>('.week-day')];
     const today = document.querySelector<HTMLElement>('.week-day.is-today');
     const log = document.querySelector<HTMLElement>('.astra-log')!;
-    const expand = document.querySelector<HTMLElement>('.summary-card__expand')!;
     const headline = document.querySelector<HTMLElement>('.home-headline')!;
+    const header = document.querySelector<HTMLElement>('.home-header')!;
     const t = track.getBoundingClientRect();
     const d = today?.getBoundingClientRect();
-    const l = log.getBoundingClientRect();
-    const e = expand.getBoundingClientRect();
     const h = headline.getBoundingClientRect();
+    const hd = header.getBoundingClientRect();
     // 断言与「今天是周几」无关：
     // 旧写法要求 scrollLeft 变大，而周日时「今天」就是本周最后一天，
     // 居中之后已经在尽头，scrollLeft 不再变化，必然误报。
@@ -289,7 +267,9 @@ test('mobile week strip scrolls horizontally, keeps today in view and keeps the 
       firstInViewAtStart,
       lastInViewAtEnd,
       logAtTop: log.scrollTop === 0,
-      expandInLog: e.top >= l.top - 1 && e.bottom <= l.bottom + 1,
+      // 固定头部：首屏贴在视口顶端，高度压到 150px 以内。
+      headerTop: Math.round(hd.top),
+      headerHeight: Math.round(hd.height),
       headlineHeight: h.height,
       headlineLine: parseFloat(getComputedStyle(headline).lineHeight),
       headlineWidth: h.width,
@@ -302,8 +282,9 @@ test('mobile week strip scrolls horizontally, keeps today in view and keeps the 
   expect(metrics.firstInViewAtStart).toBe(true);
   expect(metrics.lastInViewAtEnd).toBe(true);
   expect(metrics.logAtTop).toBe(true);
-  expect(metrics.expandInLog).toBe(true);
-  // 移动端标题保持单行，不把卡片挤出首屏。
+  expect(metrics.headerTop).toBe(0);
+  expect(metrics.headerHeight).toBeLessThanOrEqual(150);
+  // 移动端标题保持单行，不把内容挤出首屏。
   expect(metrics.headlineHeight).toBeLessThanOrEqual(metrics.headlineLine * 1.4);
   expect(metrics.headlineWidth).toBeGreaterThan(0);
 });
